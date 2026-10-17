@@ -5,24 +5,32 @@ import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { VideoWave } from '@/components/VideoWave';
 import { useLanguage } from '@/components/LanguageContext';
 
+/** First screen: what it is, where, for whom and from what price (facts come from the catalog). */
 export function HeroSection() {
   const { t } = useLanguage();
-  const { services } = useCatalog();
+  const { services, rooms, contacts } = useCatalog();
   const fromPrice = services.length ? Math.min(...services.map((s) => s.basePrice)) : null;
+  const facts = [
+    fromPrice !== null ? t('hero.priceFrom').replace('{price}', formatPrice(fromPrice)) : null,
+    rooms.length ? t('hero.roomsCount').replace('{n}', String(rooms.length)) : null,
+    t('hero.sources'),
+    t('hero.byAppointment'),
+  ].filter((fact): fact is string => Boolean(fact));
+
   return (
-    <section className="py-20 md:py-48 bg-black relative overflow-hidden">
-      <div className="absolute inset-0 pointer-events-none z-0">
+    <section className="relative overflow-hidden bg-black py-16 md:py-36">
+      <div className="pointer-events-none absolute inset-0 z-0">
         <VideoWave />
       </div>
 
-      <div className="container-max relative z-10 flex flex-col items-center justify-center text-center">
-        <p className="inline-block mb-8 px-4 py-2 bg-brand/15 rounded-full text-brand-light font-semibold text-sm">{t('hero.eyebrow')}</p>
+      <div className="container-max relative z-10 flex flex-col items-center text-center">
+        <p className="mb-6 inline-block rounded-full bg-brand/15 px-4 py-2 text-sm font-semibold text-brand-light">{t('hero.eyebrow')}</p>
 
-        <h1 className="mb-8 text-white leading-tight max-w-3xl">{t('hero.title')}</h1>
+        <h1 className="mb-6 max-w-4xl leading-tight text-white">{t('hero.title')}</h1>
 
-        <p className="text-lg text-white/85 mb-12 md:mb-16 leading-relaxed max-w-2xl">{t('hero.description')}</p>
+        <p className="mb-10 max-w-2xl text-lg leading-relaxed text-white/85">{t('hero.description')}</p>
 
-        <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-4">
           <Link href="/book" className="btn-primary text-center">
             {t('hero.bookStudio')}
           </Link>
@@ -30,18 +38,23 @@ export function HeroSection() {
             {t('hero.freeTour')}
           </Link>
         </div>
+        <a
+          href={`https://wa.me/${contacts.whatsapp}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-white/85 underline underline-offset-4 hover:text-white"
+        >
+          {t('hero.whatsapp')}
+          <span className="sr-only"> {t('common.opensInNewTab')}</span>
+        </a>
 
-        <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-white/80">
-          {fromPrice !== null && (
-            <li className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
-              {t('hero.priceFrom').replace('{price}', formatPrice(fromPrice))}
+        <ul className="mt-6 grid w-full max-w-3xl grid-cols-1 gap-x-6 gap-y-2 text-left text-sm text-white/85 sm:grid-cols-2 lg:flex lg:max-w-none lg:flex-wrap lg:justify-center">
+          {facts.map((fact) => (
+            <li key={fact} className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+              {fact}
             </li>
-          )}
-          <li className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
-            {t('hero.byAppointment')}
-          </li>
+          ))}
         </ul>
       </div>
     </section>

@@ -1,40 +1,40 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { useCancellationPolicy } from '@/components/PolicyContext';
-import { formatLongDate } from '@/lib/contacts';
-import { formatKzPhone, formatPhoneInput, normalizeKzPhone } from '@/lib/phone';
+import { formatDayLabel, formatTimeRange } from '@/lib/booking-dates';
+import { createAvailabilityLoader } from '@/lib/booking/availability-client';
+import { formatKzPhone, normalizeKzPhone } from '@/lib/phone';
 import { policyTexts } from '@/lib/policy';
 import { computeBookingPrice, durationOptions } from '@/lib/pricing';
 import { normalizeServiceSlug } from '@/lib/services';
 import { addDays, todayInStudio } from '@/lib/time';
 import { getTranslation } from '@/lib/translations';
+import { BookingProgress } from './BookingProgress';
+import { BookingSuccess } from './BookingSuccess';
+import { BookingSummary, MobileSummaryLine, type SummaryData } from './BookingSummary';
+import { type ContactErrors, ContactStep, type ContactValues } from './ContactStep';
+import { RoomStep } from './RoomStep';
+import { ScheduleStep } from './ScheduleStep';
+import { ServiceStep } from './ServiceStep';
 
-interface Slot {
-  time: string;
-  startAt: string;
-  endAt: string;
-}
+// Online booking request in four steps: tariff → room and participants →
+// date and time → contacts and review. All choices live in this component, so
+// going back never loses anything; the steps only render and report changes.
+// Free time and the price are always decided by the server (lib/availability,
+// lib/pricing); this form only shows what the server offers.
 
-type SlotsState = { status: 'idle' } | { status: 'loading' } | { status: 'error' } | { status: 'ready'; slots: Slot[] };
-
-const TOTAL_STEPS = 5;
-
+const TOTAL_STEPS = 4;
+const SUCCESS = TOTAL_STEPS + 1;
 const SLOT_ERROR_CODES = new Set(['SLOT_TAKEN', 'PAST', 'TOO_SOON', 'TOO_FAR', 'CLOSED', 'OUTSIDE_HOURS', 'OFF_GRID', 'INVALID_DATE']);
-
-const fieldClass =
-  'w-full px-4 py-3 border border-border-light rounded-card bg-white focus:outline-none focus:ring-2 focus:ring-brand-strong';
 
 function newKey(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
-    : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
-        (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16),
-      );
+    : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (Number(c) ^ ((Math.random() * 16) >> (Number(c) / 4))).toString(16));
 }
 
 export function BookingForm() {
@@ -56,8 +56,7 @@ export function BookingForm() {
     catalog.services.find((s) => s.slug === 'pro')?.slug ??
     catalog.services[0]?.slug ??
     '';
-  const initialRoom =
-    catalog.rooms.find((r) => r.slug === searchParams.get('room'))?.slug ?? catalog.rooms[0]?.slug ?? '';
+  const initialRoom = catalog.rooms.find((r) => r.slug === searchParams.get('room'))?.slug ?? catalog.rooms[0]?.slug ?? '';
 
   const [step, setStep] = useState(1);
   const [serviceSlug, setServiceSlug] = useState(initialService);
@@ -66,31 +65,30 @@ export function BookingForm() {
   const [date, setDate] = useState('');
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [comment, setComment] = useState('');
-  const [agree, setAgree] = useState(false);
-  const [honeypot, setHoneypot] = useState('');
-  const [slots, setSlots] = useState<SlotsState>({ status: 'idle' });
-  const [reloadToken, setReloadToken] = useState(0);
+  const [contact, setContact] = useState<ContactValues>({ name: '', phone: '', email: '', comment: '', agree: false, honeypot: '' });
+  const [attempted, setAttempted] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ message: string; slotProblem: boolean } | null>(null);
+  const [timeReset, setTimeReset] = useState(false);
   const [result, setResult] = useState<{ number: string } | null>(null);
   const [today, setToday] = useState('');
-  const idempotencyKey = useRef<string>('');
+  const idempotencyKey = useRef('');
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const loader = useMemo(() => createAvailabilityLoader(), []);
 
   const service = catalog.services.find((s) => s.slug === serviceSlug);
   const room = catalog.rooms.find((r) => r.slug === roomSlug);
   const durations = useMemo(() => (service ? durationOptions(service) : []), [service]);
   const price = service && duration ? computeBookingPrice(service, duration) : null;
-  const normalizedPhone = normalizeKzPhone(phone);
+  const normalizedPhone = normalizeKzPhone(contact.phone);
 
+  // "Today" is the studio's day (Asia/Almaty), not the device's.
   useEffect(() => {
     setToday(todayInStudio());
     idempotencyKey.current = newKey();
   }, []);
+  useEffect(() => () => loader.abort(), [loader]);
 
   // Keep dependent fields valid when the tariff or room changes.
   useEffect(() => {
@@ -100,37 +98,50 @@ export function BookingForm() {
     if (room && participants > room.capacity) setParticipants(room.capacity);
   }, [room, participants]);
 
-  // Any change of what is being booked invalidates the chosen time.
+  // A change of tariff, room or duration invalidates the chosen time (the day stays).
+  const firstRun = useRef(true);
+  const timeRef = useRef(time);
+  timeRef.current = time;
   useEffect(() => {
-    setTime('');
-  }, [serviceSlug, roomSlug, date, duration]);
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    if (timeRef.current) {
+      setTimeReset(true);
+      setTime('');
+    }
+  }, [serviceSlug, roomSlug, duration]);
 
   useEffect(() => {
     if (step > 1) headingRef.current?.focus();
   }, [step]);
 
+  // Warn before leaving with a half-filled request.
+  const dirty = !result && (step > 1 || Boolean(contact.name || contact.phone));
   useEffect(() => {
-    if (!date || !serviceSlug || !roomSlug || !duration || step < 3 || result) return;
-    const controller = new AbortController();
-    setSlots({ status: 'loading' });
-    const params = new URLSearchParams({ room: roomSlug, service: serviceSlug, date, duration: String(duration) });
-    if (reloadToken) params.set('_', String(reloadToken));
-    fetch(`/api/availability?${params}`, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as { slots: Slot[] };
-        setSlots({ status: 'ready', slots: data.slots });
-      })
-      .catch((error: unknown) => {
-        if ((error as Error).name !== 'AbortError') setSlots({ status: 'error' });
-      });
-    return () => controller.abort();
-  }, [date, serviceSlug, roomSlug, duration, reloadToken, step, result]);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
-  const contactsValid = name.trim().length >= 2 && Boolean(normalizedPhone) && agree && (!email || /.+@.+\..+/.test(email));
+  const errors: ContactErrors = {
+    ...(contact.name.trim().length < 2 ? { name: t('booking.errName') } : {}),
+    ...(!normalizedPhone ? { phone: t('booking.errPhone') } : {}),
+    ...(contact.email && !/.+@.+\..+/.test(contact.email) ? { email: t('booking.errEmail') } : {}),
+    ...(!contact.agree ? { agree: t('booking.errAgree') } : {}),
+  };
+  const contactsValid = Object.keys(errors).length === 0;
 
   async function submit() {
     if (submitting) return;
+    if (!contactsValid) {
+      setAttempted(true);
+      const first = (['name', 'phone', 'email'] as const).find((k) => errors[k]);
+      if (first) document.getElementById(first)?.focus();
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -144,27 +155,30 @@ export function BookingForm() {
           time,
           duration,
           participants,
-          name,
-          phone,
-          email,
-          comment,
-          agreeTerms: agree,
+          name: contact.name,
+          phone: contact.phone,
+          email: contact.email,
+          comment: contact.comment,
+          agreeTerms: contact.agree,
           locale: language,
           idempotencyKey: idempotencyKey.current,
-          website: honeypot,
+          website: contact.honeypot,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { bookingNumber?: string; error?: string; message?: string };
       if (res.ok && data.bookingNumber) {
         setResult({ number: data.bookingNumber });
-        setStep(6);
+        setStep(SUCCESS);
         return;
       }
       const slotProblem = res.status === 409 || SLOT_ERROR_CODES.has(data.error ?? '');
       setSubmitError({ message: data.message ?? t('booking.networkError'), slotProblem });
       if (slotProblem) {
+        // The time is gone: forget it, re-read availability and return to the schedule.
         setTime('');
-        setReloadToken(Date.now());
+        loader.invalidate();
+        setRefreshKey(Date.now());
+        setStep(3);
       }
     } catch {
       setSubmitError({ message: t('booking.networkError'), slotProblem: false });
@@ -173,491 +187,189 @@ export function BookingForm() {
     }
   }
 
-  const serviceName = (s = service) => (s ? (language === 'kk' ? s.nameKk : s.nameRu) : '');
-  const roomName = (r = room) => (r ? (language === 'kk' ? r.nameKk : r.nameRu) : '');
+  const whatsappHref = `https://wa.me/${catalog.contacts.whatsapp}`;
 
   if (!catalog.live || !service || !room) {
     return (
-      <div className="bg-white rounded-card p-8 border border-border-light" role="alert">
-        <p className="text-text-primary mb-6">{t('booking.unavailable')}</p>
-        <a href={`https://wa.me/${catalog.contacts.whatsapp}`} target="_blank" rel="noopener noreferrer" className="btn-primary inline-block">
+      <div className="rounded-card border border-border-light bg-white p-8" role="alert">
+        <p className="mb-6 text-text-primary">{t('booking.unavailable')}</p>
+        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="btn-primary">
           WhatsApp
         </a>
       </div>
     );
   }
 
-  const heading = (text: string) => (
-    <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold mb-6 text-text-primary focus:outline-none">
-      {text}
-    </h2>
-  );
+  const serviceName = language === 'kk' ? service.nameKk : service.nameRu;
+  const roomName = language === 'kk' ? room.nameKk : room.nameRu;
+  const dayLabel = date ? formatDayLabel(date, language) : null;
+  const timeRange = time ? formatTimeRange(time, duration) : null;
+  const total = price?.ok ? price.total : service.basePrice;
+  const phoneLabel = (normalizedPhone ? formatKzPhone(normalizedPhone) : contact.phone).replace(/ /g, ' ');
+  const summary: SummaryData = {
+    serviceName,
+    roomName: step >= 2 ? roomName : null,
+    dayLabel: step >= 3 ? dayLabel : null,
+    timeRange: step >= 3 ? timeRange : null,
+    total,
+    policyLine: policyTexts(policy, language).short,
+  };
+  const whenLabel = dayLabel && timeRange ? `${dayLabel}, ${timeRange} (${t('booking.tzSuffix')})` : '';
+  const review: [string, string][] = [
+    [t('booking.service'), serviceName],
+    [t('booking.room'), roomName],
+    [t('booking.dateAndTime'), whenLabel],
+    [t('booking.duration'), `${duration} ${t('booking.minutes')}`],
+    [t('booking.participants'), String(participants)],
+  ];
 
-  const optionClass = (selected: boolean) =>
-    `flex items-center gap-4 p-4 border-2 rounded-card cursor-pointer focus-within:ring-2 focus-within:ring-brand-strong transition ${
-      selected ? 'border-brand bg-brand-soft' : 'border-border-light hover:border-brand'
-    }`;
+  const titles = ['', t('booking.step1Title'), t('booking.step2Title'), t('booking.step3Title'), t('booking.step4Title')];
+  const nextLabels = ['', t('booking.toRoom'), t('booking.toSchedule'), t('booking.toContacts')];
+  const goTo = (next: number) => {
+    setSubmitError((current) => (current?.slotProblem && next !== 3 ? null : current));
+    setStep(next);
+  };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 lg:gap-12">
       <div className="lg:col-span-2">
-        <div className="bg-white rounded-card p-5 sm:p-8 border border-border-light">
-          {step <= TOTAL_STEPS && (
-            <div className="mb-6">
-              <p className="text-sm font-semibold text-brand-ink mb-2">{t('booking.progress', { n: step, total: TOTAL_STEPS })}</p>
-              <div className="flex gap-1.5" aria-hidden="true">
-                {Array.from({ length: TOTAL_STEPS }, (_, i) => (
-                  <span key={i} className={`h-1.5 flex-1 rounded-full ${i < step ? 'bg-brand-gradient' : 'bg-border-light'}`} />
-                ))}
-              </div>
-            </div>
-          )}
-          {step === 1 && (
-            <fieldset>
-              <legend className="sr-only">{t('booking.step1Title')}</legend>
-              {heading(t('booking.step1Title'))}
-              <div className="space-y-4">
-                {catalog.services.map((s) => (
-                  <label
-                    key={s.slug}
-                    className={optionClass(serviceSlug === s.slug)}
-                  >
-                    <input
-                      type="radio"
-                      name="service"
-                      value={s.slug}
-                      checked={serviceSlug === s.slug}
-                      onChange={() => {
-                        setServiceSlug(s.slug);
-                        // A new tariff starts from its base duration (and base price).
-                        setDuration(s.defaultDuration);
-                      }}
-                      className="w-5 h-5 accent-brand-strong"
-                    />
-                    <span className="flex-grow min-w-0">
-                      <span className="block font-semibold text-text-primary">{serviceName(s)}</span>
-                      <span className="block text-sm text-text-secondary">{language === 'kk' ? s.descriptionKk : s.descriptionRu}</span>
-                    </span>
-                    <span className="text-lg font-bold text-brand-ink whitespace-nowrap">{formatPrice(s.basePrice)} ₸</span>
-                  </label>
-                ))}
-              </div>
-              <div className="flex gap-4 mt-8">
-                <button type="button" onClick={() => setStep(2)} className="btn-primary flex-grow">
-                  {t('booking.next')}
-                </button>
-              </div>
-            </fieldset>
-          )}
-
-          {step === 2 && (
-            <div>
-              {heading(t('booking.step2Title'))}
-              <fieldset className="space-y-4">
-                <legend className="sr-only">{t('booking.room')}</legend>
-                {catalog.rooms.map((r) => (
-                  <label
-                    key={r.slug}
-                    className={optionClass(roomSlug === r.slug)}
-                  >
-                    <input
-                      type="radio"
-                      name="room"
-                      value={r.slug}
-                      checked={roomSlug === r.slug}
-                      onChange={() => setRoomSlug(r.slug)}
-                      className="w-5 h-5 accent-brand-strong"
-                    />
-                    <span className="flex-grow min-w-0">
-                      <span className="block font-semibold text-text-primary">{roomName(r)}</span>
-                      <span className="block text-sm text-text-secondary">{t('booking.participantsMax', { n: r.capacity })}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <div className="mt-6">
-                <label htmlFor="participants" className="block font-semibold text-text-primary mb-2">
-                  {t('booking.participantsLabel')}
-                </label>
-                <select
-                  id="participants"
-                  value={participants}
-                  onChange={(e) => setParticipants(Number(e.target.value))}
-                  className={fieldClass}
-                >
-                  {Array.from({ length: room.capacity }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {n} {t('booking.personsUnit')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex gap-4 mt-8">
-                <button type="button" onClick={() => setStep(1)} className="btn-secondary flex-grow">
-                  {t('booking.back')}
-                </button>
-                <button type="button" onClick={() => setStep(3)} className="btn-primary flex-grow">
-                  {t('booking.next')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div>
-              {heading(t('booking.step3Title'))}
-              <div className="space-y-6">
-                <div>
-                  <label htmlFor="date" className="block font-semibold text-text-primary mb-2">
-                    {t('booking.recordingDate')}
-                  </label>
-                  <input
-                    id="date"
-                    type="date"
-                    value={date}
-                    min={today || undefined}
-                    max={today ? addDays(today, catalog.maxAdvanceDays) : undefined}
-                    onChange={(e) => setDate(e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-
-                <div>
-                  {durations.length > 1 ? (
-                    <>
-                      <label htmlFor="duration" className="block font-semibold text-text-primary mb-2">
-                        {t('booking.recordingDuration')}
-                      </label>
-                      <select id="duration" value={duration} onChange={(e) => setDuration(Number(e.target.value))} className={fieldClass}>
-                        {durations.map((d) => {
-                          const p = computeBookingPrice(service, d);
-                          return (
-                            <option key={d} value={d}>
-                              {d} {t('booking.minutes')} — {p.ok ? `${formatPrice(p.total)} ₸` : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
-                      {service.extraStepMinutes && service.extraStepPrice && (
-                        <p className="text-sm text-text-secondary mt-2">
-                          {t('booking.extraStepNote', { minutes: service.extraStepMinutes, price: formatPrice(service.extraStepPrice) })}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <p className="text-text-secondary">{t('booking.fixedDuration', { n: service.defaultDuration })}</p>
-                  )}
-                </div>
-
-                <fieldset>
-                  <legend className="block font-semibold text-text-primary mb-1">{t('booking.availableTimes')}</legend>
-                  <p className="text-sm text-text-secondary mb-3">{t('booking.recordingTime')}</p>
-                  <div aria-live="polite">
-                    {!date && <p className="text-text-secondary">{t('booking.chooseDateFirst')}</p>}
-                    {date && slots.status === 'loading' && <p className="text-text-secondary">{t('booking.loadingSlots')}</p>}
-                    {date && slots.status === 'error' && (
-                      <div className="p-4 bg-red-50 border border-red-200 rounded-card flex flex-wrap items-center gap-4" role="alert">
-                        <p className="text-sm text-red-700">{t('booking.slotsError')}</p>
-                        <button type="button" onClick={() => setReloadToken(Date.now())} className="btn-secondary text-sm px-4 py-2">
-                          {t('booking.retry')}
-                        </button>
-                      </div>
-                    )}
-                    {date && slots.status === 'ready' && slots.slots.length === 0 && (
-                      <p className="text-text-secondary">{t('booking.noSlots')}</p>
-                    )}
-                    {date && slots.status === 'ready' && slots.slots.length > 0 && (
-                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                        {slots.slots.map((slot) => (
-                          <label
-                            key={slot.time}
-                            className={`text-center py-2 border-2 rounded-xl cursor-pointer font-semibold focus-within:ring-2 focus-within:ring-brand-strong transition ${
-                              time === slot.time ? 'bg-brand-gradient text-on-brand border-transparent' : 'border-border-light hover:border-brand'
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="time"
-                              value={slot.time}
-                              checked={time === slot.time}
-                              onChange={() => setTime(slot.time)}
-                              className="sr-only"
-                            />
-                            {slot.time}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </fieldset>
-                {submitError?.slotProblem && (
-                  <p className="text-sm text-red-700" role="alert">
-                    {submitError.message}
-                  </p>
-                )}
-              </div>
-              <div className="flex gap-4 mt-8">
-                <button type="button" onClick={() => setStep(2)} className="btn-secondary flex-grow">
-                  {t('booking.back')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep(4)}
-                  disabled={!time}
-                  className="btn-primary flex-grow disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {t('booking.next')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {step === 4 && (
+        <div className="rounded-card border border-border-light bg-white p-5 sm:p-8">
+          {step === SUCCESS && result ? (
+            <BookingSuccess
+              number={result.number}
+              details={[
+                ...review,
+                [t('booking.total'), `${formatPrice(total)} ₸`],
+                [t('booking.statusLabel'), t('booking.statusRequested')],
+              ]}
+              phone={phoneLabel}
+              whatsappHref={whatsappHref}
+              headingRef={headingRef}
+              t={t}
+            />
+          ) : (
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (contactsValid) setStep(5);
-              }}
               noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (step < TOTAL_STEPS) goTo(step + 1);
+                else void submit();
+              }}
             >
-              {heading(t('booking.step4Title'))}
-              <div className="space-y-6">
-                <div>
-                  <label htmlFor="name" className="block font-semibold text-text-primary mb-2">
-                    {t('booking.nameLabel')}
-                  </label>
-                  <input
-                    id="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={t('booking.namePlaceholder')}
-                    autoComplete="name"
-                    maxLength={100}
-                    required
-                    aria-required="true"
-                    className={fieldClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="phone" className="block font-semibold text-text-primary mb-2">
-                    {t('booking.phoneLabel')}
-                  </label>
-                  <input
-                    id="phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
-                    placeholder={t('booking.phonePlaceholder')}
-                    maxLength={20}
-                    required
-                    aria-required="true"
-                    aria-invalid={phone.length > 3 && !normalizedPhone}
-                    aria-describedby="phone-hint"
-                    className={fieldClass}
-                  />
-                  <p id="phone-hint" className="text-sm text-text-secondary mt-1">
-                    {t('booking.phoneHint')}
-                  </p>
-                </div>
-                <div>
-                  <label htmlFor="email" className="block font-semibold text-text-primary mb-2">
-                    {t('booking.emailLabel')}
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={t('booking.emailPlaceholder')}
-                    maxLength={254}
-                    className={fieldClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="comment" className="block font-semibold text-text-primary mb-2">
-                    {t('booking.commentLabel')}
-                  </label>
-                  <textarea
-                    id="comment"
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder={t('booking.commentPlaceholder')}
-                    maxLength={1000}
-                    className={`${fieldClass} min-h-24`}
-                  />
-                </div>
-                {/* Honeypot: invisible to people, filled by naive bots. */}
-                <div aria-hidden="true" className="absolute -left-[10000px] w-px h-px overflow-hidden">
-                  <label htmlFor="website">Website</label>
-                  <input id="website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
-                </div>
-                <label className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={agree}
-                    onChange={(e) => setAgree(e.target.checked)}
-                    required
-                    aria-required="true"
-                    className="w-5 h-5 mt-0.5 accent-brand-strong"
-                  />
-                  <span className="text-sm text-text-secondary">
-                    {t('booking.agreeBefore')}
-                    <Link href="/terms" className="text-brand-ink underline underline-offset-2" target="_blank">
-                      {t('booking.agreeTerms')}
-                    </Link>
-                    {t('booking.agreeBetween')}
-                    <Link href="/privacy" className="text-brand-ink underline underline-offset-2" target="_blank">
-                      {t('booking.agreePrivacy')}
-                    </Link>
-                    {t('booking.agreeAfter')}
-                  </span>
-                </label>
-              </div>
-              <div className="flex gap-4 mt-8">
-                <button type="button" onClick={() => setStep(3)} className="btn-secondary flex-grow">
-                  {t('booking.back')}
-                </button>
-                <button type="submit" disabled={!contactsValid} className="btn-primary flex-grow disabled:opacity-50 disabled:cursor-not-allowed">
-                  {t('booking.checkout')}
-                </button>
-              </div>
-            </form>
-          )}
+              <BookingProgress step={step} total={TOTAL_STEPS} t={t} />
+              <h2 ref={headingRef} tabIndex={-1} className="mb-6 text-2xl font-bold text-text-primary focus:outline-none">
+                {titles[step]}
+              </h2>
 
-          {step === 5 && (
-            <div>
-              {heading(t('booking.step5Title'))}
-              <dl className="space-y-3 mb-8 p-4 sm:p-6 bg-bg-light rounded-card">
-                {[
-                  [t('booking.service'), serviceName()],
-                  [t('booking.room'), roomName()],
-                  [t('booking.dateAndTime'), `${formatLongDate(date, language)}, ${time} (${t('booking.tzSuffix')})`],
-                  [t('booking.duration'), `${duration} ${t('booking.minutes')}`],
-                  [t('booking.participants'), String(participants)],
-                  [t('booking.phoneLabel').replace(' *', ''), (normalizedPhone ? formatKzPhone(normalizedPhone) : phone).replace(/ /g, '\u00a0')],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-4 border-b border-border-light pb-3">
-                    <dt className="text-text-secondary">{label}</dt>
-                    <dd className="font-semibold text-text-primary text-right">{value}</dd>
-                  </div>
-                ))}
-                <div className="flex justify-between pt-2">
-                  <dt className="text-lg font-semibold text-text-primary">{t('booking.total')}</dt>
-                  <dd className="text-2xl font-bold text-brand-strong">{price?.ok ? `${formatPrice(price.total)} ₸` : '—'}</dd>
-                </div>
-              </dl>
-              <div className="p-4 bg-brand-soft rounded-card border border-brand/30 mb-6">
-                <p className="text-sm text-text-primary">{t('booking.prepayment')}</p>
-              </div>
-              {submitError && (
-                <div className="p-4 bg-red-50 border border-red-200 rounded-card mb-6" role="alert">
-                  <p className="text-sm text-red-700 font-semibold">{submitError.message}</p>
-                  {submitError.slotProblem && (
-                    <button type="button" onClick={() => setStep(3)} className="mt-3 text-sm font-semibold text-brand-ink underline">
-                      {t('booking.chooseOtherTime')}
+              {step === 1 && (
+                <ServiceStep
+                  services={catalog.services}
+                  value={serviceSlug}
+                  onChange={(s) => {
+                    setServiceSlug(s.slug);
+                    // A new tariff starts from its base duration (and base price).
+                    setDuration(s.defaultDuration);
+                  }}
+                  whatsappHref={whatsappHref}
+                  language={language}
+                  t={t}
+                />
+              )}
+              {step === 2 && (
+                <RoomStep
+                  rooms={catalog.rooms}
+                  value={roomSlug}
+                  onChange={setRoomSlug}
+                  participants={participants}
+                  onParticipants={setParticipants}
+                  capacity={room.capacity}
+                  language={language}
+                  t={t}
+                />
+              )}
+              {step === 3 && (
+                <ScheduleStep
+                  service={service}
+                  roomSlug={roomSlug}
+                  contextLine={`${roomName} · ${serviceName.split(' — ')[0]} · ${duration} ${t('booking.minutes')}`}
+                  durations={durations}
+                  duration={duration}
+                  onDuration={setDuration}
+                  date={date}
+                  onDate={(next) => {
+                    if (next !== date) setTime('');
+                    setTimeReset(false);
+                    setDate(next);
+                  }}
+                  time={time}
+                  onTime={(next) => {
+                    setTimeReset(false);
+                    setSubmitError(null);
+                    setTime(next);
+                  }}
+                  today={today}
+                  maxDate={today ? addDays(today, catalog.maxAdvanceDays) : ''}
+                  loader={loader}
+                  refreshKey={refreshKey}
+                  slotNotice={submitError?.slotProblem ? submitError.message : timeReset && !time ? t('booking.timeReset') : null}
+                  whatsappHref={whatsappHref}
+                  language={language}
+                  t={t}
+                />
+              )}
+              {step === 4 && (
+                <>
+                  <ContactStep
+                    values={contact}
+                    onChange={(patch) => setContact((current) => ({ ...current, ...patch }))}
+                    errors={attempted ? errors : {}}
+                    review={review}
+                    totalLabel={`${formatPrice(total)} ₸`}
+                    t={t}
+                  />
+                  {submitError && !submitError.slotProblem && (
+                    <p className="mt-6 rounded-card border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert">
+                      {submitError.message}{' '}
+                      <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                        {t('booking.askWhatsapp')}
+                      </a>
+                    </p>
+                  )}
+                </>
+              )}
+
+              {/* On phones the buttons (with a one-line summary) stay in view while choosing; on the contact step they sit below the fields so the keyboard never covers them. */}
+              <div
+                className={`mt-8 ${
+                  step < TOTAL_STEPS
+                    ? 'sticky bottom-0 -mx-5 border-t border-border-light bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-0 sm:p-0'
+                    : ''
+                }`}
+              >
+                <MobileSummaryLine data={summary} />
+                <div className="flex gap-3">
+                  {step > 1 && (
+                    <button type="button" onClick={() => goTo(step - 1)} disabled={submitting} className="btn-secondary shrink-0">
+                      {t('booking.back')}
                     </button>
                   )}
+                  <button
+                    type="submit"
+                    disabled={(step === 3 && !time) || submitting}
+                    aria-busy={submitting}
+                    className="btn-primary flex-grow disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {step < TOTAL_STEPS ? (step === 3 && !time ? t('booking.pickTimeFirst') : nextLabels[step]) : submitting ? t('booking.submitting') : t('booking.submitRequest')}
+                  </button>
                 </div>
-              )}
-              <div className="flex gap-4">
-                <button type="button" onClick={() => setStep(4)} className="btn-secondary flex-grow" disabled={submitting}>
-                  {t('booking.back')}
-                </button>
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={submitting}
-                  aria-busy={submitting}
-                  className="btn-primary flex-grow disabled:opacity-60 disabled:cursor-wait"
-                >
-                  {submitting ? t('booking.submitting') : t('booking.submitRequest')}
-                </button>
               </div>
-            </div>
-          )}
-
-          {step === 6 && result && (
-            <div className="text-center py-8" role="status">
-              <svg className="w-16 h-16 text-green-600 mx-auto mb-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              <h2 ref={headingRef} tabIndex={-1} className="text-3xl font-bold mb-4 text-text-primary focus:outline-none">
-                {t('booking.successTitle')}
-              </h2>
-              <p className="text-text-secondary mb-1">{t('booking.successNumber')}</p>
-              <p className="text-3xl font-bold text-brand-strong mb-6 tracking-wide">{result.number}</p>
-              <p className="text-text-secondary mb-8 max-w-md mx-auto">
-                {t('booking.successText', { phone: (normalizedPhone ? formatKzPhone(normalizedPhone) : phone).replace(/ /g, '\u00a0') })}
-              </p>
-              <div className="bg-bg-light border border-border-light rounded-card p-6 mb-8 text-left space-y-2 text-sm text-text-secondary">
-                <p>
-                  <span className="font-semibold text-text-primary">{t('booking.service')}:</span> {serviceName()}
-                </p>
-                <p>
-                  <span className="font-semibold text-text-primary">{t('booking.room')}:</span> {roomName()}
-                </p>
-                <p>
-                  <span className="font-semibold text-text-primary">{t('booking.dateAndTime')}:</span> {formatLongDate(date, language)}, {time} ({t('booking.tzSuffix')})
-                </p>
-                <p>
-                  <span className="font-semibold text-text-primary">Email:</span> {email || t('booking.emailNotProvided')}
-                </p>
-              </div>
-              <Link href="/" className="btn-primary inline-block">
-                {t('booking.backHome')}
-              </Link>
-            </div>
+            </form>
           )}
         </div>
       </div>
 
       <aside className="lg:col-span-1" aria-label={t('booking.orderSummary')}>
-        <div className="lg:sticky lg:top-[calc(var(--header-height)+1.5rem)] bg-white rounded-card p-6 border border-border-light">
-          <h2 className="font-bold text-text-primary mb-4 text-lg">{t('booking.orderSummary')}</h2>
-          <dl className="space-y-4 mb-6 pb-6 border-b border-border-light">
-            <div>
-              <dt className="text-sm text-text-secondary">{t('booking.service')}</dt>
-              <dd className="font-semibold text-text-primary">{serviceName()}</dd>
-            </div>
-            {step >= 2 && (
-              <div>
-                <dt className="text-sm text-text-secondary">{t('booking.room')}</dt>
-                <dd className="font-semibold text-text-primary">{roomName()}</dd>
-              </div>
-            )}
-            {step >= 3 && date && (
-              <div>
-                <dt className="text-sm text-text-secondary">{t('booking.dateAndTime')}</dt>
-                <dd className="font-semibold text-text-primary">
-                  {formatLongDate(date, language)}
-                  {time ? `, ${time}` : ''}
-                </dd>
-                {time && <dd className="text-xs text-text-secondary">{t('booking.tzSuffix')}</dd>}
-              </div>
-            )}
-          </dl>
-          <p className="text-sm text-text-secondary mb-2">{t('booking.cost')}</p>
-          <p className="text-3xl font-bold text-brand-strong">
-            {formatPrice(price?.ok ? price.total : service.basePrice)} ₸
-          </p>
-          <div className="mt-6 p-4 bg-bg-light rounded-card text-sm text-text-secondary">
-            <h3 className="font-semibold text-text-primary mb-3 text-sm">{t('booking.howTitle')}</h3>
-            <ol className="space-y-2 mb-3">
-              {(['booking.how1', 'booking.how2', 'booking.how3', 'booking.how4'] as const).map((key, i) => (
-                <li key={key} className="flex gap-2">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-gradient text-[11px] font-bold text-on-brand" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <span>{t(key)}</span>
-                </li>
-              ))}
-            </ol>
-            <p>{policyTexts(policy, language).short}</p>
-          </div>
-        </div>
+        <BookingSummary data={summary} t={t} />
       </aside>
     </div>
   );

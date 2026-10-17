@@ -66,6 +66,15 @@ export const availabilityQuerySchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+export const availabilityDaysQuerySchema = z.object({
+  room: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  service: z.string().min(1).max(32),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** Up to six weeks: a full month view of the calendar. */
+  days: z.coerce.number().int().min(1).max(42).default(14),
+  duration: z.coerce.number().int().min(15).max(600).optional(),
+});
+
 /** Honeypot: a hidden field real users never fill in. */
 export const HONEYPOT_FIELD = 'website';
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { GET as availabilityDays } from '@/app/api/availability/days/route';
 import { GET as availability } from '@/app/api/availability/route';
 import { POST as createBooking } from '@/app/api/bookings/route';
 import { SETTING_KEYS } from '@/lib/settings-schema';
@@ -181,6 +182,36 @@ describe('availability and conflicts', () => {
     expect(bad.status).toBe(422);
     const tours = await availability(get(`/api/availability?kind=tour&date=${futureDay()}`));
     expect((await tours.json()).durationMinutes).toBe(15);
+  });
+
+  it('GET /api/availability/days: one request tells which days are free, full or closed — and agrees with the slot list', async () => {
+    const day = futureDay();
+    // Fill the whole day in the large room: 10:00–22:00 in 2-hour Starter sessions with buffers leaves no start time.
+    for (const time of ['10:00', '12:30', '15:00', '17:30', '20:00']) expect((await book({ time, duration: 120 })).status).toBe(201);
+    await db.setting.upsert({
+      where: { key: SETTING_KEYS.workingHours },
+      create: { key: SETTING_KEYS.workingHours, value: { ...DEFAULT_WORKING_HOURS, exceptions: { [addDays(day, 1)]: null } } },
+      update: { value: { ...DEFAULT_WORKING_HOURS, exceptions: { [addDays(day, 1)]: null } } },
+    });
+    const res = await availabilityDays(get(`/api/availability/days?room=large&service=starter&duration=60&from=${day}&days=3`));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Object.keys(body).sort()).toEqual(['days', 'durationMinutes', 'timeZone']);
+    expect(body.timeZone).toBe('Asia/Almaty');
+    expect(body.days.map((d: { status: string }) => d.status)).toEqual(['full', 'closed', 'free']);
+    expect(JSON.stringify(body)).not.toMatch(/Тест|\+7|example\.test/);
+    // The same day through the slot endpoint is empty too; a free day has exactly as many slots.
+    const slots = await (await availability(get(`/api/availability?room=large&service=starter&date=${day}&duration=60`))).json();
+    expect(slots.slots).toHaveLength(0);
+    const freeDay = await (await availability(get(`/api/availability?room=large&service=starter&date=${addDays(day, 2)}&duration=60`))).json();
+    expect(body.days[2].slots).toBe(freeDay.slots.length);
+    // Another room is not affected.
+    const other = await (await availabilityDays(get(`/api/availability/days?room=small&service=starter&duration=60&from=${day}&days=1`))).json();
+    expect(other.days[0].status).toBe('free');
+
+    expect((await availabilityDays(get('/api/availability/days?room=large&service=starter&from=2026-02-30'))).status).toBe(422);
+    expect((await availabilityDays(get(`/api/availability/days?room=large&service=starter&from=${day}&days=500`))).status).toBe(422);
+    expect((await availabilityDays(get(`/api/availability/days?room=large&service=pro&duration=60&from=${day}`))).status).toBe(422);
   });
 });
 

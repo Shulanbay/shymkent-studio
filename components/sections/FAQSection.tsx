@@ -31,6 +31,8 @@ export function FAQSection() {
   const faqItems = [
     { q: 'faq.q1', a: fill(t('faq.a1')) },
     { q: 'faq.q2', a: fill(t('faq.a2')) },
+    { q: 'faq.q9', a: t('faq.a9') },
+    { q: 'faq.q10', a: t('faq.a10') },
     { q: 'faq.q3', a: fill(t('faq.a3')) },
     { q: 'faq.q4', a: fill(t('faq.a4')) },
     { q: 'faq.q5', a: t('faq.a5') },

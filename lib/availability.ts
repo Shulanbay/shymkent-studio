@@ -95,3 +95,23 @@ export function generateSlots(req: Omit<SlotRequest, 'time'>): Slot[] {
 
 /** Local date of an instant — convenience re-export for callers building queries. */
 export const localDateOf = (instant: Date) => utcToZoned(instant).date;
+
+export interface DaySummary {
+  date: string;
+  /** closed = the studio does not work that day; full = open but no bookable start time. */
+  status: 'free' | 'full' | 'closed';
+  slots: number;
+}
+
+/**
+ * Availability of several days at once (date ribbon, calendar). Uses the same
+ * generateSlots as the slot list and the booking check, so a day is "free"
+ * exactly when the form would offer at least one time on it.
+ */
+export function summarizeDays(dates: string[], req: Omit<SlotRequest, 'time' | 'date'>): DaySummary[] {
+  return dates.map((date) => {
+    if (!isValidDateString(date) || !hoursForDate(req.hours, date)) return { date, status: 'closed' as const, slots: 0 };
+    const slots = generateSlots({ ...req, date }).length;
+    return { date, status: slots > 0 ? ('free' as const) : ('full' as const), slots };
+  });
+}

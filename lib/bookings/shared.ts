@@ -42,6 +42,22 @@ export async function loadRoomBusy(db: Db, roomId: string, date: string, exclude
   return rows.map((r) => ({ from: r.blockedFrom, until: r.blockedUntil }));
 }
 
+/** Same as loadRoomBusy for a range of local days (one query for the date ribbon / calendar). */
+export async function loadRoomBusyRange(db: Db, roomId: string, fromDate: string, toDate: string): Promise<BusyInterval[]> {
+  const start = studioDayRange(fromDate).start;
+  const end = studioDayRange(toDate).end;
+  const rows = await db.booking.findMany({
+    where: {
+      roomId,
+      status: { not: 'CANCELLED' },
+      blockedUntil: { gt: new Date(start.getTime() - 24 * 3600_000) },
+      blockedFrom: { lt: new Date(end.getTime() + 24 * 3600_000) },
+    },
+    select: { blockedFrom: true, blockedUntil: true },
+  });
+  return rows.map((r) => ({ from: r.blockedFrom, until: r.blockedUntil }));
+}
+
 export async function loadTourBusy(db: Db, date: string, excludeTourId?: string): Promise<BusyInterval[]> {
   const { start, end } = studioDayRange(date);
   const rows = await db.tourRequest.findMany({

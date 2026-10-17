@@ -96,7 +96,7 @@ export function Header() {
               ))}
             </div>
 
-            <Link href="/book" className="btn-primary hidden sm:inline-flex text-sm !px-5 !py-2">
+            <Link href="/book" className="btn-primary text-sm !px-4 !py-2 max-[379px]:!hidden sm:!px-5">
               {t('header.book')}
             </Link>
             <button

@@ -83,6 +83,31 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
           <p className="text-lg text-text-secondary max-w-2xl mx-auto">{asPage ? t('pricingPage.subtitle') : t('pricing.subtitle')}</p>
         </div>
 
+        <div className="mx-auto mb-10 max-w-3xl rounded-2xl border border-border-light bg-bg-light p-5 md:mb-14 md:p-6">
+          <p className="mb-3 font-bold text-text-primary">{t('pricing.helperTitle')}</p>
+          <ul className="space-y-1">
+            {plans.map((plan) => (
+              <li key={plan.slug}>
+                <Link
+                  href={`/book?service=${plan.slug}`}
+                  className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm hover:bg-white sm:text-base"
+                >
+                  <span className="text-text-primary">{t(`pricing.helper${{ starter: 1, pro: 2, premium: 3 }[plan.prefix]}`)}</span>
+                  <span className="shrink-0 font-semibold text-brand-ink">
+                    {plan.name} · {plan.price} ₸ →
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 border-t border-border-light pt-3 text-sm text-text-secondary">
+            <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-ink underline underline-offset-2">
+              {t('pricing.unsure')}
+              <span className="sr-only"> {t('common.opensInNewTab')}</span>
+            </a>
+          </p>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16 md:mb-20">
           {plans.map((plan) => {
             const highlighted = 'badge' in plan && plan.badge;
@@ -100,11 +125,12 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
                   <div className="mb-6">
                     <CardTitle className="text-2xl font-bold text-text-primary mb-1">{plan.name}</CardTitle>
                     <p className="text-brand-ink text-sm font-semibold mb-4">{t(`pricingPlan.${plan.prefix}Subtitle`)}</p>
-                    <p className="text-text-secondary text-sm mb-6">{t(`pricingPlan.${plan.prefix}Desc`)}</p>
+                    <p className="text-text-secondary text-sm mb-6">{t(`pricingPlan.${plan.prefix}For`)}</p>
                     <p className="mb-2">
                       <span className="text-4xl md:text-5xl font-bold text-brand-strong whitespace-nowrap">{plan.price} ₸</span>
                     </p>
                     <p className="text-sm text-text-secondary">{plan.duration}</p>
+                    <p className="mt-1 text-sm font-semibold text-text-primary">{t(`pricingPlan.${plan.prefix}Delivery`)}</p>
                   </div>
 
                   {'tagline' in plan && plan.tagline && (
@@ -122,7 +148,12 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
                     ))}
                   </ul>
 
-                  {plan.addOn && <p className="text-sm text-text-secondary mb-6 pt-6 border-t border-border-light">{plan.addOn}</p>}
+                  {(plan.addOn || plan.prefix !== 'premium') && (
+                    <div className="mb-6 space-y-1 border-t border-border-light pt-5 text-sm text-text-secondary">
+                      {plan.addOn && <p>{plan.addOn}</p>}
+                      {plan.prefix !== 'premium' && <p>{t(`pricingPlan.${plan.prefix}Excluded`)}</p>}
+                    </div>
+                  )}
 
                   <Link href={`/book?service=${plan.slug}`} className={`text-center ${highlighted ? 'btn-primary' : 'btn-secondary'}`}>
                     {t('pricing.book')}

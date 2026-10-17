@@ -130,20 +130,21 @@ test('6. manager works the lead', async () => {
 
 test('7. public online booking', async ({ page }) => {
   await page.goto('/book?service=starter&room=small');
-  await page.getByRole('button', { name: 'Далее' }).click();
-  await page.getByRole('button', { name: 'Далее' }).click();
+  await page.getByRole('button', { name: 'Выбрать комнату' }).click();
+  await page.getByRole('button', { name: 'Выбрать дату и время' }).click();
   bookedDate = addDays(todayInStudio(), 8);
-  await page.locator('#date').fill(bookedDate);
+  // The date is picked from the ribbon — nothing is typed.
+  await page.locator(`[role="radio"][data-date="${bookedDate}"]`).click();
   const slot = page.locator('label:has(input[name="time"])').first();
   await expect(slot).toBeVisible();
   bookedTime = (await slot.innerText()).trim();
   await slot.click();
-  await page.getByRole('button', { name: 'Далее' }).click();
+  await expect(page.getByTestId('chosen-slot')).toContainText('UTC+5');
+  await page.getByRole('button', { name: 'Указать контакты' }).click();
   await page.locator('#name').fill(bookingClient.name);
   await page.locator('#phone').fill(bookingClient.phone);
   await page.locator('#email').fill(bookingClient.email);
   await page.getByRole('checkbox').check();
-  await page.getByRole('button', { name: 'Проверить заявку' }).click();
   await page.getByRole('button', { name: 'Отправить заявку' }).click();
   const number = page.getByText(/SS-\d{5}/).first();
   await expect(number).toBeVisible();
@@ -287,7 +288,7 @@ test('19. layouts work on a phone and in Kazakh', async ({ browser }) => {
   await page.getByRole('button', { name: 'ҚАЗ' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'kk');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Байланыс');
-  await expect(page.getByRole('link', { name: /^Қоңырау шалу/ })).toHaveAttribute('href', 'tel:+77005030501');
+  await expect(page.locator('header').getByRole('link', { name: /^Қоңырау шалу/ })).toHaveAttribute('href', 'tel:+77005030501');
   await expect(page).toHaveTitle(/байланыс деректері/i);
   await page.goto('/rooms/small');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Кіші бөлме');
@@ -344,7 +345,7 @@ test('email sign-in link: request, one-time use', async ({ browser }) => {
 test('call bar, header offset and client-facing booking texts', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const call = page.getByRole('link', { name: /^Позвонить/ });
+  const call = page.locator('header').getByRole('link', { name: /^Позвонить/ });
   await expect(call).toBeVisible();
   await expect(call).toHaveAttribute('href', 'tel:+77005030501');
   await expect(call).toContainText('+7 700 503 05 01');
@@ -358,10 +359,10 @@ test('call bar, header offset and client-facing booking texts', async ({ page })
   expect(headingTop).toBeGreaterThanOrEqual(headerBottom);
   // Booking page explains that this is a request, the payment flow and the studio time zone.
   await page.goto('/book?service=starter');
-  await expect(page.getByText('Вы отправляете заявку — это ещё не окончательная бронь')).toBeVisible();
-  await expect(page.getByText(/Шаг 1 из 5/)).toBeVisible();
-  await page.getByRole('button', { name: 'Далее' }).click();
-  await page.getByRole('button', { name: 'Далее' }).click();
+  await expect(page.getByText('Вы отправляете заявку — это ещё не окончательная бронь').first()).toBeVisible();
+  await expect(page.getByText(/Шаг 1 из 4/)).toBeVisible();
+  await page.getByRole('button', { name: 'Выбрать комнату' }).click();
+  await page.getByRole('button', { name: 'Выбрать дату и время' }).click();
   await expect(page.getByText('Время указано по Шымкенту (UTC+5)')).toBeVisible();
 });
 

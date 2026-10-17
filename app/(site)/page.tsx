@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import { HeroSection } from '@/components/sections/HeroSection';
 import { RoomsSection } from '@/components/sections/RoomsSection';
 import { PricingSection } from '@/components/sections/PricingSection';
-import { EquipmentSection } from '@/components/sections/EquipmentSection';
+import { AudienceSection } from '@/components/sections/AudienceSection';
+import { BenefitsSection } from '@/components/sections/BenefitsSection';
+import { FinalCtaSection } from '@/components/sections/FinalCtaSection';
+import { ReviewsSection } from '@/components/sections/ReviewsSection';
 import { ProcessSection } from '@/components/sections/ProcessSection';
 import { ExamplesSection } from '@/components/sections/ExamplesSection';
 import { TourSection } from '@/components/sections/TourSection';
@@ -26,13 +29,16 @@ export default function Home() {
   return (
     <div>
       <HeroSection />
+      <AudienceSection />
       <RoomsSection />
       <PricingSection />
-      <EquipmentSection />
-      <ProcessSection />
+      <BenefitsSection />
       <ExamplesSection />
+      <ProcessSection />
+      <ReviewsSection />
       <TourSection />
       <FAQSection />
+      <FinalCtaSection />
     </div>
   );
 }
