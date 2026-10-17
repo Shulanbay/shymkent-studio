@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { phoneHref } from '@/lib/contacts';
@@ -17,9 +17,9 @@ export function FinalCtaSection() {
         </h2>
         <p className="mx-auto mb-8 max-w-xl text-lg text-text-secondary">{t('finalCta.text')}</p>
         <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-          <Link href="/book" className="btn-primary">
+          <LocaleLink href="/book" className="btn-primary">
             {t('hero.bookStudio')}
-          </Link>
+          </LocaleLink>
           <a href={`https://wa.me/${contacts.whatsapp}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
             {t('tourPage.whatsapp')}
             <span className="sr-only"> {t('common.opensInNewTab')}</span>

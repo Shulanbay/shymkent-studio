@@ -1,7 +1,7 @@
 'use client';
 
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { formatLongDate } from '@/lib/contacts';
@@ -155,9 +155,9 @@ export function TourForm() {
           {t('tourPage.successNote', { phone: (normalizedPhone ? formatKzPhone(normalizedPhone) : phone).replace(/ /g, '\u00a0') })}
         </p>
         <div className="flex gap-4 flex-col sm:flex-row justify-center">
-          <Link href="/" className="btn-secondary text-center">
+          <LocaleLink href="/" className="btn-secondary text-center">
             {t('tourPage.home')}
-          </Link>
+          </LocaleLink>
           <a href={`https://wa.me/${catalog.contacts.whatsapp}`} target="_blank" rel="noopener noreferrer" className="btn-primary text-center">
             {t('tourPage.whatsapp')}
           </a>
@@ -302,9 +302,9 @@ export function TourForm() {
           />
           <span className="text-sm text-text-secondary">
             {t('tourPage.agreeBefore')}
-            <Link href="/privacy" className="text-brand-ink underline underline-offset-2" target="_blank">
+            <LocaleLink href="/privacy" className="text-brand-ink underline underline-offset-2" target="_blank">
               {t('tourPage.agreePrivacy')}
-            </Link>
+            </LocaleLink>
             {t('tourPage.agreeAfter')}
           </span>
         </label>

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { useCancellationPolicy } from '@/components/PolicyContext';
@@ -228,7 +228,7 @@ export function TermsContent() {
         </Section>
         <Section title="2. Бағалар">
           <p>
-            Бағалар <Link href="/pricing" className="text-brand-ink underline underline-offset-2">«Бағалар»</Link> бетінде жарияланған және брондау
+            Бағалар <LocaleLink href="/pricing" className="text-brand-ink underline underline-offset-2">«Бағалар»</LocaleLink> бетінде жарияланған және брондау
             кезінде автоматты түрде есептеледі.
             {extension &&
               ` Starter тарифінде әр басталған қосымша ${extension.minutes} минут — +${extension.price} ₸ (барлығы ${extension.max} минутқа дейін).`}
@@ -308,9 +308,9 @@ export function TermsContent() {
       <Section title="2. Цены">
         <p>
           Цены опубликованы на странице{' '}
-          <Link href="/pricing" className="text-brand-ink underline underline-offset-2">
+          <LocaleLink href="/pricing" className="text-brand-ink underline underline-offset-2">
             «Цены»
-          </Link>{' '}
+          </LocaleLink>{' '}
           и рассчитываются автоматически при бронировании.
           {extension &&
             ` В тарифе Starter каждые дополнительные начатые ${extension.minutes} минут — +${extension.price} ₸ (всего до ${extension.max} минут).`}

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useEffect } from 'react';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
@@ -25,9 +25,9 @@ export default function SiteError({ error, reset }: { error: Error & { digest?: 
             <a href={`https://wa.me/${contacts.whatsapp}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
               WhatsApp
             </a>
-            <Link href="/" className="btn-ghost">
+            <LocaleLink href="/" className="btn-ghost">
               {t('notFound.home')}
-            </Link>
+            </LocaleLink>
           </div>
         </div>
       </section>

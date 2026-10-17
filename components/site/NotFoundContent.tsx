@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useLanguage } from '@/components/LanguageContext';
 import { useDocumentTitle } from '@/components/useDocumentTitle';
 import { NOT_FOUND_TITLE, SITE_NAME } from '@/lib/page-titles';
@@ -18,12 +18,12 @@ export function NotFoundContent() {
           <h1 className="text-3xl sm:text-4xl mb-4">{t('notFound.title')}</h1>
           <p className="text-text-secondary mb-10">{t('notFound.text')}</p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Link href="/" className="btn-primary">
+            <LocaleLink href="/" className="btn-primary">
               {t('notFound.home')}
-            </Link>
-            <Link href="/book" className="btn-secondary">
+            </LocaleLink>
+            <LocaleLink href="/book" className="btn-secondary">
               {t('notFound.book')}
-            </Link>
+            </LocaleLink>
           </div>
         </div>
       </section>

@@ -6,16 +6,17 @@ import { PolicyProvider } from '@/components/PolicyContext';
 import { StructuredData } from '@/components/StructuredData';
 import { getPublicCatalog } from '@/lib/public-catalog';
 import { getPublicCancellationPolicy } from '@/lib/public-settings';
+import type { Locale } from '@/lib/i18n';
 import { publicSiteUrl } from '@/lib/seo';
 
-/** Header, footer and data providers of the public site (also used by the global 404 page). */
-export async function SiteShell({ children, structuredData = true }: { children: React.ReactNode; structuredData?: boolean }) {
+/** Header, footer and data providers of the public site in one language. */
+export async function SiteShell({ children, locale }: { children: React.ReactNode; locale: Locale }) {
   const [policy, catalog] = await Promise.all([getPublicCancellationPolicy(), getPublicCatalog()]);
   return (
-    <LanguageProvider>
+    <LanguageProvider language={locale}>
       <PolicyProvider policy={policy}>
         <CatalogProvider catalog={catalog}>
-          {structuredData && <StructuredData catalog={catalog} siteUrl={publicSiteUrl()} />}
+          <StructuredData catalog={catalog} siteUrl={publicSiteUrl()} locale={locale} />
           <Header />
           <main id="main" tabIndex={-1} className="pt-[var(--header-height)] outline-none">
             {children}

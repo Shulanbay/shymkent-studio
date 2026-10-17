@@ -1,12 +1,13 @@
 import { Suspense } from 'react';
 import { BookingForm } from '@/components/booking/BookingForm';
 import { BookingTitle } from '@/components/booking/BookingTitle';
+import type { Metadata } from 'next';
+import { localeOf } from '@/lib/i18n';
 import { pageMetadata } from '@/lib/seo';
 
-export const metadata = pageMetadata(
-  '/book',
-  'Онлайн-запись в подкаст-студию в Шымкенте: выберите тариф, комнату и свободное время.',
-);
+export async function generateMetadata(props: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return pageMetadata('/book', await localeOf(props.params));
+}
 
 export default function BookingPage() {
   return (

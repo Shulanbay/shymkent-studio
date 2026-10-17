@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { VideoWave } from '@/components/VideoWave';
 import { useLanguage } from '@/components/LanguageContext';
@@ -24,19 +24,21 @@ export function HeroSection() {
       </div>
 
       <div className="container-max relative z-10 flex flex-col items-center text-center">
-        <p className="mb-6 inline-block rounded-full bg-brand/15 px-4 py-2 text-sm font-semibold text-brand-light">{t('hero.eyebrow')}</p>
-
-        <h1 className="mb-6 max-w-4xl leading-tight text-white">{t('hero.title')}</h1>
+        {/* The heading names what and where (the search phrase) and what the visitor can do. */}
+        <h1 className="mb-6 max-w-4xl leading-tight text-white">
+          <span className="mb-6 inline-block rounded-full bg-brand/15 px-4 py-2 text-sm font-semibold tracking-normal text-brand-light">{t('hero.eyebrow')}</span>
+          <span className="block">{t('hero.title')}</span>
+        </h1>
 
         <p className="mb-10 max-w-2xl text-lg leading-relaxed text-white/85">{t('hero.description')}</p>
 
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-4">
-          <Link href="/book" className="btn-primary text-center">
+          <LocaleLink href="/book" className="btn-primary text-center">
             {t('hero.bookStudio')}
-          </Link>
-          <Link href="/studio-tour" className="btn-secondary-dark text-center">
+          </LocaleLink>
+          <LocaleLink href="/studio-tour" className="btn-secondary-dark text-center">
             {t('hero.freeTour')}
-          </Link>
+          </LocaleLink>
         </div>
         <a
           href={`https://wa.me/${contacts.whatsapp}`}

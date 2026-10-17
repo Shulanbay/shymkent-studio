@@ -285,12 +285,15 @@ test('19. layouts work on a phone and in Kazakh', async ({ browser }) => {
   await expect(page).toHaveURL(/\/contacts/);
   await expect(page.locator('#mobile-menu')).toBeHidden();
 
-  await page.getByRole('button', { name: 'ҚАЗ' }).click();
+  await page.getByRole('link', { name: 'Қазақша' }).click();
+  await expect(page).toHaveURL(/\/kk\/contacts$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'kk');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Байланыс');
   await expect(page.locator('header').getByRole('link', { name: /^Қоңырау шалу/ })).toHaveAttribute('href', 'tel:+77005030501');
   await expect(page).toHaveTitle(/байланыс деректері/i);
+  // The choice is remembered: an unprefixed link opens the Kazakh page.
   await page.goto('/rooms/small');
+  await expect(page).toHaveURL(/\/kk\/rooms\/small$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Кіші бөлме');
 
   await login(page, state.ownerEmail, state.ownerPassword);

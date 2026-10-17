@@ -1,13 +1,14 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { ImageSlider } from '@/components/ImageSlider';
 import { useLanguage } from '@/components/LanguageContext';
 import { roomContent } from '@/lib/rooms-content';
+import { JsonLd } from '@/components/StructuredData';
 
-export function RoomDetail({ slug }: { slug: string }) {
-  const { language, t } = useLanguage();
+export function RoomDetail({ slug, siteUrl }: { slug: string; siteUrl: string }) {
+  const { language, t, href } = useLanguage();
   const catalog = useCatalog();
   const room = roomContent(slug)!;
   const capacity = catalog.rooms.find((r) => r.slug === room.slug)?.capacity ?? room.fallbackCapacity;
@@ -17,10 +18,21 @@ export function RoomDetail({ slug }: { slug: string }) {
     <div>
       <section className="py-12 md:py-24 bg-bg-light">
         <div className="container-max">
-          <nav aria-label="breadcrumbs" className="text-sm text-text-secondary mb-4">
-            <Link href="/rooms" className="hover:text-brand-ink">
+          <JsonLd
+            data={{
+              '@context': 'https://schema.org',
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'SHYMKENT STUDIO', item: `${siteUrl}${href('/') === '/' ? '' : href('/')}` },
+                { '@type': 'ListItem', position: 2, name: t('roomsPage.title'), item: `${siteUrl}${href('/rooms')}` },
+                { '@type': 'ListItem', position: 3, name: title, item: `${siteUrl}${href(`/rooms/${room.slug}`)}` },
+              ],
+            }}
+          />
+          <nav aria-label={t('common.breadcrumbs')} className="text-sm text-text-secondary mb-4">
+            <LocaleLink href="/rooms" className="hover:text-brand-ink">
               ← {t('roomsPage.title')}
-            </Link>
+            </LocaleLink>
           </nav>
           <h1 className="mb-4">{title}</h1>
           <p className="text-lg md:text-xl text-text-secondary mb-10 md:mb-12 max-w-3xl">{t(room.descKey)}</p>
@@ -56,9 +68,9 @@ export function RoomDetail({ slug }: { slug: string }) {
                       <ul className="space-y-2 text-text-secondary">
                         {catalog.services.map((service) => (
                           <li key={service.slug} className="flex flex-wrap justify-between gap-x-4 border-b border-border-light pb-2">
-                            <Link href={`/book?service=${service.slug}&room=${room.slug}`} className="hover:text-brand-ink">
+                            <LocaleLink href={`/book?service=${service.slug}&room=${room.slug}`} className="hover:text-brand-ink">
                               {language === 'kk' ? service.nameKk : service.nameRu}
-                            </Link>
+                            </LocaleLink>
                             <span className="font-semibold text-text-primary whitespace-nowrap">
                               {t('roomsDescriptions.fromPrice').replace('{price}', formatPrice(service.basePrice))} ·{' '}
                               {t('common.minutesShort').replace('{n}', String(service.defaultDuration))}
@@ -72,9 +84,9 @@ export function RoomDetail({ slug }: { slug: string }) {
               </dl>
 
               <div className="pt-8">
-                <Link href={`/book?room=${room.slug}`} className="btn-primary w-full sm:w-auto">
+                <LocaleLink href={`/book?room=${room.slug}`} className="btn-primary w-full sm:w-auto">
                   {t('roomsDescriptions.bookRecording')}
-                </Link>
+                </LocaleLink>
               </div>
             </div>
           </div>

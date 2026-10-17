@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import type { RefObject } from 'react';
 import type { Translate } from './types';
 
@@ -54,9 +54,9 @@ export function BookingSuccess({ number, details, phone, whatsappHref, headingRe
           {t('tourPage.whatsapp')}
           <span className="sr-only"> {t('common.opensInNewTab')}</span>
         </a>
-        <Link href="/" className="btn-secondary">
+        <LocaleLink href="/" className="btn-secondary">
           {t('booking.backHome')}
-        </Link>
+        </LocaleLink>
       </div>
     </div>
   );

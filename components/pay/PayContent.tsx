@@ -1,7 +1,7 @@
 'use client';
 
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { useDocumentTitle } from '@/components/useDocumentTitle';
@@ -191,9 +191,9 @@ export function PayContent({ token, returnResult, configured, booking }: Props) 
       </div>
 
       <p className="text-sm text-text-secondary mt-6">
-        <Link href="/terms" className="text-brand-ink underline underline-offset-2">
+        <LocaleLink href="/terms" className="text-brand-ink underline underline-offset-2">
           {t('footer.terms')}
-        </Link>
+        </LocaleLink>
         {' · '}
         <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="text-brand-ink underline underline-offset-2">
           {t('tourPage.whatsapp')}

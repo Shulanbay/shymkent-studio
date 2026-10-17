@@ -11,18 +11,15 @@ import { ExamplesSection } from '@/components/sections/ExamplesSection';
 import { TourSection } from '@/components/sections/TourSection';
 import { FAQSection } from '@/components/sections/FAQSection';
 import { getPublicCatalog } from '@/lib/public-catalog';
+import { localeOf } from '@/lib/i18n';
 import { pageMetadata } from '@/lib/seo';
 
 const price = (value: number | undefined) => (value ?? 0).toLocaleString('ru-RU').replace(/ /g, ' ');
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { services } = await getPublicCatalog();
-  const min = services.length ? Math.min(...services.map((s) => s.basePrice)) : undefined;
-  const pro = services.find((s) => s.slug === 'pro')?.basePrice;
-  return pageMetadata(
-    '/',
-    `Запись подкастов и видео в Шымкенте: 3 комнаты, камеры Sony FX30 и микрофоны Shure SM7B.${min ? ` Запись от ${price(min)} ₸` : ''}${pro ? `, готовый эпизод с монтажом от ${price(pro)} ₸` : ''}. Бесплатный тур по студии.`,
-  );
+  const of = (slug: string) => price(services.find((s) => s.slug === slug)?.basePrice);
+  return pageMetadata('/', await localeOf(props.params), { values: { starter: of('starter'), pro: of('pro'), premium: of('premium') } });
 }
 
 export default function Home() {

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { addressFor, formatLongDate, isBeforeOpening, phoneHref } from '@/lib/contacts';
@@ -107,16 +107,16 @@ export function ContactsContent() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10 md:mt-12">
-            <Link href="/book" className="card p-6 md:p-8 text-center hover:border-brand">
+            <LocaleLink href="/book" className="card p-6 md:p-8 text-center hover:border-brand">
               <h2 className="text-lg font-bold text-text-primary mb-2">{t('contactsPage.bookTitle')}</h2>
               <p className="text-sm text-text-secondary mb-4">{t('contactsPage.bookText')}</p>
               <span className="text-brand-ink font-semibold">{t('contactsPage.go')} →</span>
-            </Link>
-            <Link href="/studio-tour" className="card p-6 md:p-8 text-center hover:border-brand">
+            </LocaleLink>
+            <LocaleLink href="/studio-tour" className="card p-6 md:p-8 text-center hover:border-brand">
               <h2 className="text-lg font-bold text-text-primary mb-2">{t('contactsPage.tourTitle')}</h2>
               <p className="text-sm text-text-secondary mb-4">{t('contactsPage.tourText')}</p>
               <span className="text-brand-ink font-semibold">{t('contactsPage.go')} →</span>
-            </Link>
+            </LocaleLink>
             <a
               href={`https://wa.me/${contacts.whatsapp}`}
               target="_blank"

@@ -7,6 +7,7 @@ import { lockBooking, recomputeBookingPayment } from '@/lib/admin/payments';
 import type { SessionUser } from '@/lib/auth/service';
 import { safeEqual } from '@/lib/auth/tokens';
 import { getAuthSecret, getSiteUrl } from '@/lib/env';
+import { localizePath } from '@/lib/i18n';
 import { getEffectiveIntegrationConfig } from '@/lib/integrations/effective';
 import { log } from '@/lib/log';
 import { bookingChangedJobs, enqueueJobs } from '@/lib/outbox/jobs';
@@ -52,8 +53,8 @@ export function payPath(bookingId: string): string {
 }
 
 /** Link sent to the client, or null when card payments are not connected. */
-export function cardPayUrl(bookingId: string): string | null {
-  return getEpayConfig() ? `${getSiteUrl()}${payPath(bookingId)}` : null;
+export function cardPayUrl(bookingId: string, locale: 'RU' | 'KK' = 'RU'): string | null {
+  return getEpayConfig() ? `${getSiteUrl()}${localizePath(payPath(bookingId), locale === 'KK' ? 'kk' : 'ru')}` : null;
 }
 
 function callbackUrl(): string {
@@ -108,7 +109,7 @@ export async function startCardPayment(db: PrismaClient, bookingId: string, lang
     throw new CardPaymentError('PROVIDER_UNAVAILABLE');
   }
 
-  const page = `${getSiteUrl()}${payPath(bookingId)}`;
+  const page = `${getSiteUrl()}${localizePath(payPath(bookingId), lang)}`;
   return {
     scriptUrl: config.urls.script,
     paymentObject: {

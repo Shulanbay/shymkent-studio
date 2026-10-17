@@ -112,7 +112,9 @@ export async function cardLinkAction(_prev: ActionState, formData: FormData): Pr
   try {
     const actor = await assertPermission('payments:manage');
     const bookingId = str(formData, 'bookingId');
-    const url = cardPayUrl(bookingId);
+    const booking = await prisma.booking.findUnique({ where: { id: bookingId }, select: { locale: true } });
+    // The client gets the page in the language they booked in.
+    const url = booking ? cardPayUrl(bookingId, booking.locale) : null;
     if (!url) return { ok: false, error: 'Оплата картой (Halyk ePay) не подключена' };
     const result = await setPaymentLink(prisma, actor, { bookingId, url, notify: formData.get('notify') === 'on', trusted: true });
     scheduleOutboxProcessing(result.jobIds);

@@ -336,7 +336,8 @@
     "photo": "{name} — фото {n}",
     "photoUnavailable": "Фото временно недоступно",
     "opensInNewTab": "(откроется в новой вкладке)",
-    "minutesShort": "{n} мин"
+    "minutesShort": "{n} мин",
+    "breadcrumbs": "Навигационная цепочка"
   },
   "contactsPage": {
     "title": "Контакты",

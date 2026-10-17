@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { formatPhoneInput } from '@/lib/phone';
 import type { Translate } from './types';
 
@@ -160,13 +160,13 @@ export function ContactStep({ values, onChange, errors, review, totalLabel, t }:
           />
           <span className="text-sm text-text-secondary">
             {t('booking.agreeBefore')}
-            <Link href="/terms" className="text-brand-ink underline underline-offset-2" target="_blank">
+            <LocaleLink href="/terms" className="text-brand-ink underline underline-offset-2" target="_blank">
               {t('booking.agreeTerms')}
-            </Link>
+            </LocaleLink>
             {t('booking.agreeBetween')}
-            <Link href="/privacy" className="text-brand-ink underline underline-offset-2" target="_blank">
+            <LocaleLink href="/privacy" className="text-brand-ink underline underline-offset-2" target="_blank">
               {t('booking.agreePrivacy')}
-            </Link>
+            </LocaleLink>
             {t('booking.agreeAfter')}
           </span>
         </label>

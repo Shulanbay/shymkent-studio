@@ -1,13 +1,13 @@
 'use client';
 
+import { LocaleLink } from '@/components/LocaleLink';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useCatalog } from './CatalogContext';
-import { useLanguage } from './LanguageContext';
-import { useDocumentTitle } from './useDocumentTitle';
+import { rememberLanguage, useLanguage } from './LanguageContext';
 import { phoneHref } from '@/lib/contacts';
-import { pageTitle } from '@/lib/page-titles';
+import { HREFLANG, LOCALES, localizePath, splitLocale } from '@/lib/i18n';
 
 const NAV = [
   { href: '/rooms', key: 'header.rooms' },
@@ -20,13 +20,14 @@ const NAV = [
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { contacts } = useCatalog();
-  const { language, setLanguage, t } = useLanguage();
+  const { language, t, href } = useLanguage();
+  const router = useRouter();
   const pathname = usePathname();
+  // The same page in the other language (the path without /kk).
+  const barePath = splitLocale(pathname).path;
 
   // Close the mobile menu after navigation and on Escape.
   useEffect(() => setMobileMenuOpen(false), [pathname]);
-  // Server HTML is Russian; the tab title follows the chosen language.
-  useDocumentTitle(pageTitle(pathname, language));
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileMenuOpen(false);
@@ -34,7 +35,7 @@ export function Header() {
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileMenuOpen]);
 
-  const isActive = (href: string) => !href.includes('#') && (pathname === href || pathname.startsWith(`${href}/`));
+  const isActive = (path: string) => !path.includes('#') && (barePath === path || barePath.startsWith(`${path}/`));
 
   return (
     <header className="fixed top-0 left-0 right-0 bg-black z-50">
@@ -58,18 +59,18 @@ export function Header() {
       </div>
       <div className="container-max">
         <div className="flex items-center justify-between h-20 gap-3">
-          <Link href="/" className="flex items-center gap-3 min-h-[44px]" aria-label={t('header.home')}>
+          <LocaleLink href="/" className="flex items-center gap-3 min-h-[44px]" aria-label={t('header.home')}>
             <span className="w-9 h-9 bg-brand-gradient rounded-lg flex items-center justify-center" aria-hidden="true">
               <span className="text-white font-bold text-lg">◉</span>
             </span>
             <span className="hidden sm:inline font-bold text-white text-sm">SHYMKENT STUDIO</span>
-          </Link>
+          </LocaleLink>
 
           <nav className="hidden lg:flex items-center gap-8" aria-label={t('header.mainNav')}>
             {NAV.map((item) => (
               <Link
                 key={item.href}
-                href={item.href}
+                href={href(item.href)}
                 aria-current={isActive(item.href) ? 'page' : undefined}
                 className={`text-sm transition ${isActive(item.href) ? 'text-white font-semibold' : 'text-gray-300 hover:text-white'}`}
               >
@@ -80,25 +81,40 @@ export function Header() {
 
           <div className="flex items-center gap-2 md:gap-3">
             <div className="flex items-center gap-0.5 bg-gray-800 rounded-full p-1" role="group" aria-label={t('header.language')}>
-              {(['ru', 'kk'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  lang={lang}
-                  onClick={() => setLanguage(lang)}
-                  aria-pressed={language === lang}
-                  className={`min-w-[40px] min-h-[36px] px-3 text-xs font-semibold rounded-full transition ${
-                    language === lang ? 'bg-brand-gradient text-on-brand' : 'text-gray-300 hover:text-white'
-                  }`}
-                >
-                  {lang === 'ru' ? 'РУ' : 'ҚАЗ'}
-                </button>
-              ))}
+              {LOCALES.map((lang) => {
+                const target = localizePath(barePath, lang);
+                return (
+                  <Link
+                    key={lang}
+                    href={target}
+                    // No prefetch: the remembered language (cookie) changes where an address leads.
+                    prefetch={false}
+                    hrefLang={HREFLANG[lang]}
+                    lang={lang}
+                    aria-label={lang === 'ru' ? 'Русский' : 'Қазақша'}
+                    aria-current={language === lang ? 'true' : undefined}
+                    onClick={(event) => {
+                      rememberLanguage(lang);
+                      // Keep ?service=… and #anchors when switching (without useSearchParams, so pages stay static).
+                      const rest = window.location.search + window.location.hash;
+                      if (rest) {
+                        event.preventDefault();
+                        router.push(target + rest);
+                      }
+                    }}
+                    className={`inline-flex min-w-[40px] min-h-[36px] items-center justify-center px-3 text-xs font-semibold rounded-full transition ${
+                      language === lang ? 'bg-brand-gradient text-on-brand' : 'text-gray-300 hover:text-white'
+                    }`}
+                  >
+                    {lang === 'ru' ? 'РУ' : 'ҚАЗ'}
+                  </Link>
+                );
+              })}
             </div>
 
-            <Link href="/book" className="btn-primary text-sm !px-4 !py-2 max-[379px]:!hidden sm:!px-5">
+            <LocaleLink href="/book" className="btn-primary text-sm !px-4 !py-2 max-[379px]:!hidden sm:!px-5">
               {t('header.book')}
-            </Link>
+            </LocaleLink>
             <button
               type="button"
               className="lg:hidden p-2 min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-gray-800 rounded-lg transition"
@@ -128,7 +144,7 @@ export function Header() {
             {NAV.map((item) => (
               <li key={item.href}>
                 <Link
-                  href={item.href}
+                  href={href(item.href)}
                   aria-current={isActive(item.href) ? 'page' : undefined}
                   className={`flex items-center min-h-[44px] text-base border-l-2 pl-3 ${
                     isActive(item.href) ? 'border-brand text-white font-semibold' : 'border-transparent text-gray-200 hover:text-white'
@@ -140,9 +156,9 @@ export function Header() {
               </li>
             ))}
           </ul>
-          <Link href="/book" className="btn-primary w-full mt-3 text-sm" onClick={() => setMobileMenuOpen(false)}>
+          <LocaleLink href="/book" className="btn-primary w-full mt-3 text-sm" onClick={() => setMobileMenuOpen(false)}>
             {t('header.book')}
-          </Link>
+          </LocaleLink>
         </nav>
       </div>
     </header>

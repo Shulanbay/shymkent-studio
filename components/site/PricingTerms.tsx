@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useLanguage } from '@/components/LanguageContext';
 import { useCancellationPolicy } from '@/components/PolicyContext';
 import { policyTexts } from '@/lib/policy';
@@ -46,9 +46,9 @@ export function PricingTerms() {
               <h3 className="text-lg font-semibold text-text-primary mb-2">{t('pricingPage.extrasTitle')}</h3>
               <p>{t('pricingPage.extrasText')}</p>
             </div>
-            <Link href="/terms" className="inline-block text-brand-ink font-semibold hover:underline">
+            <LocaleLink href="/terms" className="inline-block text-brand-ink font-semibold hover:underline">
               {t('pricingPage.fullTerms')} →
-            </Link>
+            </LocaleLink>
           </div>
         </div>
       </div>

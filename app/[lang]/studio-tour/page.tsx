@@ -1,11 +1,12 @@
 import { TourForm } from '@/components/tour/TourForm';
 import { TourIntro } from '@/components/tour/TourIntro';
+import type { Metadata } from 'next';
+import { localeOf } from '@/lib/i18n';
 import { pageMetadata } from '@/lib/seo';
 
-export const metadata = pageMetadata(
-  '/studio-tour',
-  'Запишитесь на бесплатную экскурсию по SHYMKENT STUDIO: три комнаты, оборудование и консультация по проекту.',
-);
+export async function generateMetadata(props: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return pageMetadata('/studio-tour', await localeOf(props.params));
+}
 
 export default function StudioTourPage() {
   return (

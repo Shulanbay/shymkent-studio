@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { addressFor, phoneHref } from '@/lib/contacts';
@@ -18,12 +18,12 @@ export function Footer() {
       <div className="container-max">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-10 md:gap-12 mb-12">
           <div>
-            <Link href="/" className="flex items-center gap-2 mb-4" aria-label={t('header.home')}>
+            <LocaleLink href="/" className="flex items-center gap-2 mb-4" aria-label={t('header.home')}>
               <span className="w-8 h-8 bg-brand-gradient rounded-lg flex items-center justify-center" aria-hidden="true">
                 <span className="text-white font-bold text-sm">◉</span>
               </span>
               <span className="font-bold text-white text-sm">{contacts.studioName}</span>
-            </Link>
+            </LocaleLink>
             <p className="text-sm text-gray-400">{t('footer.description')}</p>
             <p className="mt-2 text-sm text-gray-400">{t('footer.byAppointment')}</p>
           </div>
@@ -32,24 +32,24 @@ export function Footer() {
             <h2 className="font-semibold mb-4 text-sm text-white">{t('footer.siteTitle')}</h2>
             <ul className="space-y-1 text-sm text-gray-400">
               <li>
-                <Link href="/rooms" className={linkClass}>
+                <LocaleLink href="/rooms" className={linkClass}>
                   {t('footer.rooms')}
-                </Link>
+                </LocaleLink>
               </li>
               <li>
-                <Link href="/pricing" className={linkClass}>
+                <LocaleLink href="/pricing" className={linkClass}>
                   {t('footer.pricing')}
-                </Link>
+                </LocaleLink>
               </li>
               <li>
-                <Link href="/studio-tour" className={linkClass}>
+                <LocaleLink href="/studio-tour" className={linkClass}>
                   {t('footer.tour')}
-                </Link>
+                </LocaleLink>
               </li>
               <li>
-                <Link href="/book" className={linkClass}>
+                <LocaleLink href="/book" className={linkClass}>
                   {t('footer.book')}
-                </Link>
+                </LocaleLink>
               </li>
             </ul>
           </nav>
@@ -94,19 +94,19 @@ export function Footer() {
             <h2 className="font-semibold mb-4 text-sm text-white">{t('footer.docsTitle')}</h2>
             <ul className="space-y-1 text-sm text-gray-400">
               <li>
-                <Link href="/privacy" className={linkClass}>
+                <LocaleLink href="/privacy" className={linkClass}>
                   {t('footer.privacy')}
-                </Link>
+                </LocaleLink>
               </li>
               <li>
-                <Link href="/terms" className={linkClass}>
+                <LocaleLink href="/terms" className={linkClass}>
                   {t('footer.terms')}
-                </Link>
+                </LocaleLink>
               </li>
               <li>
-                <Link href="/contacts" className={linkClass}>
+                <LocaleLink href="/contacts" className={linkClass}>
                   {t('header.contacts')}
-                </Link>
+                </LocaleLink>
               </li>
             </ul>
           </nav>

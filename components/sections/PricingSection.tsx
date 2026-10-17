@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 
@@ -88,7 +88,7 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
           <ul className="space-y-1">
             {plans.map((plan) => (
               <li key={plan.slug}>
-                <Link
+                <LocaleLink
                   href={`/book?service=${plan.slug}`}
                   className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm hover:bg-white sm:text-base"
                 >
@@ -96,7 +96,7 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
                   <span className="shrink-0 font-semibold text-brand-ink">
                     {plan.name} · {plan.price} ₸ →
                   </span>
-                </Link>
+                </LocaleLink>
               </li>
             ))}
           </ul>
@@ -155,10 +155,10 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
                     </div>
                   )}
 
-                  <Link href={`/book?service=${plan.slug}`} className={`text-center ${highlighted ? 'btn-primary' : 'btn-secondary'}`}>
+                  <LocaleLink href={`/book?service=${plan.slug}`} className={`text-center ${highlighted ? 'btn-primary' : 'btn-secondary'}`}>
                     {t('pricing.book')}
                     <span className="sr-only"> — {plan.name}</span>
-                  </Link>
+                  </LocaleLink>
                 </div>
               </div>
             );

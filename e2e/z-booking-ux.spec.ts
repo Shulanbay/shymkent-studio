@@ -120,11 +120,10 @@ test('phone: date ribbon and time sheet, Escape, focus return, errors, one reque
 
 test('Kazakh, keyboard only: full booking on a wide screen', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: nextVisitor() });
-  await context.addInitScript(() => localStorage.setItem('language', 'kk'));
   const page = await context.newPage();
   const errors = trackErrors(page);
   const date = day(11);
-  await page.goto('/book?service=pro&room=lounge');
+  await page.goto('/kk/book?service=pro&room=lounge');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Жазбаны брондау');
   const focusOn = async (selector: string) => page.locator(selector).first().focus();
 
@@ -247,7 +246,8 @@ test('changing the duration clears the chosen time, says why and updates the pri
 test('home page: clear offer, tariff helper, no invented reviews or ratings; no horizontal scroll on phones', async ({ browser, page }) => {
   const errors = trackErrors(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Запишите подкаст или интервью в готовой студии');
+  // The heading carries the search phrase (what and where) and the offer.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Подкаст- и видеостудия в ШымкентеЗапишите подкаст или интервью в готовой студии');
   await expect(page.getByText('Запись от 20 000 ₸')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Выбрать время' }).first()).toHaveAttribute('href', '/book');
   await expect(page.getByRole('heading', { name: 'Кому подойдёт студия' })).toBeVisible();

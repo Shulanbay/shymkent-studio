@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useLanguage } from '@/components/LanguageContext';
 
 export function TourSection() {
@@ -14,9 +14,9 @@ export function TourSection() {
             {t('tour.title')}
           </h2>
           <p className="text-lg mb-10 text-white/85 leading-relaxed">{t('tour.subtitle')}</p>
-          <Link href="/studio-tour" className="btn-primary">
+          <LocaleLink href="/studio-tour" className="btn-primary">
             {t('tour.button')}
-          </Link>
+          </LocaleLink>
         </div>
       </div>
     </section>

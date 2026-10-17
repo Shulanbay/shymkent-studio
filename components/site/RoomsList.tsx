@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCatalog } from '@/components/CatalogContext';
 import { ImageSlider } from '@/components/ImageSlider';
 import { useLanguage } from '@/components/LanguageContext';
@@ -38,9 +38,9 @@ export function RoomsList() {
                 <article key={room.slug} className="flex flex-col">
                   <ImageSlider images={room.images} alt={title} className="h-64 mb-6" priority={index === 0} />
                   <h2 className="text-2xl md:text-3xl font-bold mb-2 text-text-primary">
-                    <Link href={`/rooms/${room.slug}`} className="hover:text-brand-ink">
+                    <LocaleLink href={`/rooms/${room.slug}`} className="hover:text-brand-ink">
                       {title}
-                    </Link>
+                    </LocaleLink>
                   </h2>
                   <p className="mb-4 text-sm">
                     <span className="text-brand-ink font-semibold">{t('roomsDescriptions.upTo').replace('{n}', String(capacity))}</span>
@@ -57,12 +57,12 @@ export function RoomsList() {
                     ))}
                   </ul>
                   <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3">
-                    <Link href={`/book?room=${room.slug}`} className="btn-primary text-center">
+                    <LocaleLink href={`/book?room=${room.slug}`} className="btn-primary text-center">
                       {t('roomsPage.bookInRoom')}
-                    </Link>
-                    <Link href={`/rooms/${room.slug}`} className="btn-secondary text-center">
+                    </LocaleLink>
+                    <LocaleLink href={`/rooms/${room.slug}`} className="btn-secondary text-center">
                       {t('roomsPage.more')}
-                    </Link>
+                    </LocaleLink>
                   </div>
                 </article>
               );

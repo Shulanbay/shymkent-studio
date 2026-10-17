@@ -419,7 +419,7 @@ export default async function BookingDetailPage(props: { params: Promise<{ id: s
                 payments={booking.payments}
                 can={{ view: true, record: can.amount, adjust: can.refund }}
                 hasClientEmail={Boolean(booking.client.email)}
-                cardPayUrl={cardPayUrl(booking.id)}
+                cardPayUrl={cardPayUrl(booking.id, booking.locale)}
               />
             ) : (
               <p className="text-sm">

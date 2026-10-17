@@ -11,6 +11,8 @@ import { utcToZoned } from '@/lib/time';
 // Payment page behind the signed link the studio sends to the client.
 // Never indexed or cached; shows no phone, email or other personal data.
 export const dynamic = 'force-dynamic';
+// Tokens are not known at build time (the language layout pre-renders only known pages).
+export const dynamicParams = true;
 
 export const metadata: Metadata = {
   title: 'Оплата бронирования | SHYMKENT STUDIO',

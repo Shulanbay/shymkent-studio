@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LocaleLink } from '@/components/LocaleLink';
 import { useCatalog } from '@/components/CatalogContext';
 import { ImageSlider } from '@/components/ImageSlider';
 import { useLanguage } from '@/components/LanguageContext';
@@ -29,16 +29,16 @@ export function RoomsSection() {
               <article key={room.slug}>
                 <ImageSlider images={room.images} alt={title} className="h-64 mb-6 shadow-sm" sizes="(max-width: 768px) 100vw, 33vw" />
                 <h3 className="text-xl font-bold mb-2 text-text-primary">
-                  <Link href={`/rooms/${room.slug}`} className="hover:text-brand-ink">
+                  <LocaleLink href={`/rooms/${room.slug}`} className="hover:text-brand-ink">
                     {title}
-                  </Link>
+                  </LocaleLink>
                 </h3>
                 <p className="mb-4 text-sm">
                   <span className="text-brand-ink font-semibold">{t('roomsDescriptions.upTo').replace('{n}', String(capacity))}</span>
                   <span className="text-text-secondary"> · {room.size}</span>
                 </p>
                 <p className="text-text-secondary mb-5">{t(room.descKey)}</p>
-                <Link
+                <LocaleLink
                   href={`/rooms/${room.slug}`}
                   className="inline-flex items-center gap-2 min-h-[44px] text-brand-ink font-semibold hover:gap-3 transition-all"
                 >
@@ -47,7 +47,7 @@ export function RoomsSection() {
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
-                </Link>
+                </LocaleLink>
               </article>
             );
           })}

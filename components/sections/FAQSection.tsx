@@ -5,6 +5,7 @@ import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { useCancellationPolicy } from '@/components/PolicyContext';
 import { policyTexts } from '@/lib/policy';
+import { JsonLd } from '@/components/StructuredData';
 
 export function FAQSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -42,8 +43,17 @@ export function FAQSection() {
     { q: 'faq.q8', a: t('faq.a8') },
   ];
 
+  // The same questions and answers as visible on the page, in the page's language.
+  const faqJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: language === 'kk' ? 'kk-KZ' : 'ru-KZ',
+    mainEntity: faqItems.map((item) => ({ '@type': 'Question', name: t(item.q), acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+  };
+
   return (
     <section className="py-20 md:py-32 bg-white" aria-labelledby={`${baseId}-title`}>
+      <JsonLd data={faqJsonLd} />
       <div className="container-max">
         <div className="text-center mb-12 md:mb-16">
           <h2 id={`${baseId}-title`} className="mb-4 text-text-primary">

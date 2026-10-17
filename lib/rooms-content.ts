@@ -42,18 +42,6 @@ export const ROOM_CONTENT: RoomContent[] = [
   },
 ];
 
-export const ROOM_META: Record<RoomContent['slug'], { description: string }> = {
-  small: {
-    description: 'Комната 3 × 4 м для интервью один на один и дуэтов: камеры Sony FX30, микрофоны Shure SM7B, студийный свет.',
-  },
-  large: {
-    description: 'Студия 3 × 6 м для групповых подкастов до 4 человек: большой стол, камеры Sony FX30, микрофоны Shure SM7B.',
-  },
-  lounge: {
-    description: 'Living Room 3 × 5 м с круглым мраморным столом для живого разговора до 3 человек.',
-  },
-};
-
 export function roomContent(slug: string): RoomContent | undefined {
   return ROOM_CONTENT.find((r) => r.slug === slug);
 }
