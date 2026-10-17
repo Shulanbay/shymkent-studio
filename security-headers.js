@@ -8,7 +8,8 @@ function securityHeaders({ isProd, https }) {
   const csp = [
     "default-src 'self'",
     // Next.js injects inline bootstrap scripts; 'unsafe-eval' is needed only by the dev server (HMR).
-    `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
+    // Halyk ePay: the payment page script (/pay), production and test hosts.
+    `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://epay.homebank.kz https://test-epay.epayment.kz`,
     // Fonts are self-hosted by next/font; inline styles come from React/Next.
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",

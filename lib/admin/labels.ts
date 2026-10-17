@@ -32,6 +32,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: 'Наличные (вручную)',
   BANK_TRANSFER: 'Банковский перевод',
   OTHER: 'Другое',
+  CARD: 'Карта (Halyk ePay)',
 };
 
 export const TOUR_STATUS_LABELS: Record<TourStatus, string> = {

@@ -5,7 +5,7 @@ export interface EnvReport {
   errors: string[];
   warnings: string[];
   /** Optional integrations that are fully configured. */
-  integrations: { email: boolean; calendar: boolean; sheets: boolean };
+  integrations: { email: boolean; calendar: boolean; sheets: boolean; cardPayments: boolean };
 }
 
 const PLACEHOLDERS = [/^change[-_ ]?me/i, /^your[-_]/i, /^x{4,}/i, /^secret$/i, /^password$/i, /^test$/i, /replace/i, /example/i];
@@ -103,11 +103,22 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): EnvReport {
     errors.push('GOOGLE_APPS_SCRIPT_URL must be an https:// Apps Script web-app URL.');
   }
 
+  // ─── Card payments (Halyk ePay) ──────────────────────────────────────────────
+  const epayParts = ['EPAY_CLIENT_ID', 'EPAY_CLIENT_SECRET', 'EPAY_TERMINAL_ID'].filter((k) => filled(env[k]));
+  if (epayParts.length > 0 && epayParts.length < 3) {
+    errors.push('Halyk ePay is partly configured: set EPAY_CLIENT_ID, EPAY_CLIENT_SECRET and EPAY_TERMINAL_ID together (or none).');
+  }
+  if (filled(env.EPAY_MODE) && !['test', 'production'].includes(env.EPAY_MODE!.trim())) errors.push('EPAY_MODE must be "test" or "production".');
+  const cardPayments = epayParts.length === 3;
+  if (cardPayments && production && env.EPAY_MODE?.trim() !== 'production') {
+    warnings.push('Halyk ePay runs in TEST mode (EPAY_MODE is not "production"): card payments are not real.');
+  }
+
   if (production && env.INTEGRATIONS_DRY_RUN === 'true') {
     warnings.push('INTEGRATIONS_DRY_RUN=true: no real emails / Calendar / Sheets calls are made (staging mode).');
   }
 
-  return { errors, warnings, integrations: { email, calendar, sheets: Boolean(sheetsUrl) } };
+  return { errors, warnings, integrations: { email, calendar, sheets: Boolean(sheetsUrl), cardPayments } };
 }
 
 /** Throws one readable error listing every problem (used at server start). */

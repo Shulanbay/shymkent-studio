@@ -6,6 +6,7 @@ import { recordPayment, refundPayment, reversePayment, setPaymentLink, settlePen
 import { assertPermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { scheduleOutboxProcessing } from '@/lib/outbox/schedule';
+import { cardPayUrl, reconcileBookingCardPayments, refundCardPayment } from '@/lib/payments/card';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '');
 const num = (f: FormData, k: string) => {
@@ -101,6 +102,56 @@ export async function paymentLinkAction(_prev: ActionState, formData: FormData):
       ok: true,
       message: result.emailQueued ? 'Ссылка сохранена, письмо клиенту поставлено в очередь' : 'Ссылка сохранена (письмо не отправлялось)',
     };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+/** Saves the Halyk ePay payment page as the booking's payment link and (optionally) emails it. */
+export async function cardLinkAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const actor = await assertPermission('payments:manage');
+    const bookingId = str(formData, 'bookingId');
+    const url = cardPayUrl(bookingId);
+    if (!url) return { ok: false, error: 'Оплата картой (Halyk ePay) не подключена' };
+    const result = await setPaymentLink(prisma, actor, { bookingId, url, notify: formData.get('notify') === 'on', trusted: true });
+    scheduleOutboxProcessing(result.jobIds);
+    refresh(bookingId);
+    return {
+      ok: true,
+      message: result.emailQueued ? 'Ссылка на оплату картой отправлена клиенту на email' : 'Ссылка на оплату картой сохранена — отправьте её клиенту в WhatsApp',
+    };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+/** Re-reads unsettled card payments of the booking from Halyk ePay. */
+export async function cardCheckAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    await assertPermission('payments:manage');
+    const bookingId = str(formData, 'bookingId');
+    const result = await reconcileBookingCardPayments(prisma, bookingId);
+    scheduleOutboxProcessing(result.jobIds);
+    refresh(bookingId);
+    return { ok: true, message: result.changed ? 'Статус оплаты обновлён по данным банка' : 'Новых оплат картой в банке нет' };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function cardRefundAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const actor = await assertPermission('refunds:manage');
+    const result = await refundCardPayment(prisma, actor, {
+      paymentId: str(formData, 'paymentId'),
+      amount: num(formData, 'amount'),
+      note: str(formData, 'note'),
+      requestKey: str(formData, 'requestKey'),
+    });
+    scheduleOutboxProcessing(result.jobIds);
+    refresh(result.booking.id);
+    return { ok: true, message: 'duplicate' in result ? 'Этот возврат уже проведён (повторная отправка не учтена)' : 'Возврат на карту проведён через Halyk ePay' };
   } catch (error) {
     return actionError(error);
   }

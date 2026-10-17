@@ -12,6 +12,7 @@ import { log } from '@/lib/log';
 
 export const PUBLIC_LIMITS = {
   booking: { limit: 5, windowSeconds: 10 * 60 },
+  payment: { limit: 20, windowSeconds: 10 * 60 },
   tour: { limit: 5, windowSeconds: 10 * 60 },
   availability: { limit: 60, windowSeconds: 60 },
 } as const;

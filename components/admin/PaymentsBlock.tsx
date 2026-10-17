@@ -4,6 +4,9 @@ import { formatDateTime, formatMoney } from '@/lib/admin/format';
 import { PAYMENT_ENTRY_STATUS_LABELS, PAYMENT_KIND_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/admin/labels';
 import { PAYMENT_METHODS } from '@/lib/admin/payments';
 import {
+  cardCheckAction,
+  cardLinkAction,
+  cardRefundAction,
   paymentLinkAction,
   recordPaymentAction,
   refundAction,
@@ -16,7 +19,9 @@ interface Entry {
   kind: 'PAYMENT' | 'REFUND' | 'REVERSAL';
   amount: number;
   signedAmount: number;
-  method: 'KASPI' | 'BANK_TRANSFER' | 'CASH' | 'OTHER';
+  method: 'KASPI' | 'BANK_TRANSFER' | 'CASH' | 'OTHER' | 'CARD';
+  provider: string;
+  providerTransactionId: string | null;
   status: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
   reference: string | null;
   note: string | null;
@@ -41,6 +46,8 @@ interface Props {
   payments: Entry[];
   can: { view: boolean; record: boolean; adjust: boolean };
   hasClientEmail: boolean;
+  /** Halyk ePay payment page for this booking; null when card payments are not connected. */
+  cardPayUrl: string | null;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -51,11 +58,14 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 /** Payments ledger of one booking: balance, history, and the actions the role allows. */
-export function PaymentsBlock({ booking, payments, can, hasClientEmail }: Props) {
+export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayUrl }: Props) {
   // One key per rendered form: a double submit is recorded once (see lib/admin/payments.ts).
   // After a successful save the page re-renders with fresh keys.
   const paymentKey = crypto.randomUUID();
   const refundKey = crypto.randomUUID();
+  const cardRefundKey = crypto.randomUUID();
+  const refundableCard = payments.filter((p) => p.method === 'CARD' && p.kind === 'PAYMENT' && p.status === 'PAID' && p.providerTransactionId);
+  const cardPending = payments.some((p) => p.method === 'CARD' && p.status === 'PENDING');
   const balance = booking.totalAmount - booking.paidAmount;
   const cancelled = booking.status === 'CANCELLED';
   const methodOptions = PAYMENT_METHODS.map((m) => (
@@ -113,7 +123,10 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail }: Props)
                   Подтверждение ↗
                 </a>
               )}
-              {p.status === 'PENDING' && can.record && (
+              {p.status === 'PENDING' && p.method === 'CARD' && (
+                <p className="text-xs text-text-secondary mt-1">Клиент открыл оплату картой; статус подтверждает банк.</p>
+              )}
+              {p.status === 'PENDING' && p.method !== 'CARD' && can.record && (
                 <ActionForm action={settlePaymentAction} className="flex flex-wrap gap-2 mt-2">
                   <input type="hidden" name="paymentId" value={p.id} />
                   <button type="submit" name="outcome" value="PAID" className="px-3 py-1 rounded-lg text-xs font-semibold bg-green-600 text-white">
@@ -124,7 +137,7 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail }: Props)
                   </button>
                 </ActionForm>
               )}
-              {p.status === 'PAID' && p.kind !== 'REVERSAL' && !p.reversedBy && can.adjust && (
+              {p.status === 'PAID' && p.kind !== 'REVERSAL' && p.method !== 'CARD' && !p.reversedBy && can.adjust && (
                 <details className="mt-1">
                   <summary className="text-xs text-text-secondary cursor-pointer">Сторнировать (ошибочная операция)</summary>
                   <ActionForm action={reverseAction} className="flex flex-wrap gap-2 mt-2 items-end">
@@ -219,6 +232,76 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail }: Props)
             </div>
           </ActionForm>
         </details>
+      )}
+
+      {can.adjust && cardPayUrl && refundableCard.length > 0 && booking.paidAmount > 0 && (
+        <details className="border-t border-border-light pt-3">
+          <summary className="font-semibold text-sm cursor-pointer">Вернуть на карту (Halyk ePay)</summary>
+          <ActionForm action={cardRefundAction} resetOnSuccess className="grid grid-cols-2 gap-2 mt-3">
+            <input type="hidden" name="requestKey" value={cardRefundKey} />
+            <div className="col-span-2">
+              <Field id="card-ref-payment" label="Оплата картой">
+                <select id="card-ref-payment" name="paymentId" className={inputClass}>
+                  {refundableCard.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {formatDateTime(p.paidAt ?? p.createdAt)} · {formatMoney(p.amount)}
+                      {p.note?.includes('••••') ? ` · ${p.note.slice(p.note.indexOf('••••'))}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field id="card-ref-amount" label="Сумма, ₸ (от 10)">
+              <input
+                id="card-ref-amount"
+                name="amount"
+                type="number"
+                min={10}
+                max={booking.paidAmount}
+                step={1}
+                required
+                defaultValue={Math.min(booking.refundAmount ?? booking.paidAmount, booking.paidAmount)}
+                className={inputClass}
+              />
+            </Field>
+            <Field id="card-ref-note" label="Причина *">
+              <input id="card-ref-note" name="note" required minLength={3} maxLength={1000} className={inputClass} />
+            </Field>
+            <div className="col-span-2">
+              <SubmitButton variant="danger" confirm="Вернуть деньги на карту клиента через Halyk ePay? Банк проведёт возврат, отменить его нельзя.">
+                Вернуть на карту
+              </SubmitButton>
+            </div>
+          </ActionForm>
+        </details>
+      )}
+
+      {can.record && cardPayUrl && (cardPending || (!cancelled && balance > 0)) && (
+        <div className="border-t border-border-light pt-3 space-y-2">
+          <p className="font-semibold text-sm">Оплата картой онлайн (Halyk ePay)</p>
+          {!cancelled && balance > 0 && (
+            <>
+              <label htmlFor="card-link" className="sr-only">
+                Ссылка на оплату картой
+              </label>
+              <input id="card-link" readOnly value={cardPayUrl} className={`${inputClass} text-xs`} />
+              <ActionForm action={cardLinkAction} className="space-y-2">
+                <input type="hidden" name="bookingId" value={booking.id} />
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" name="notify" defaultChecked={hasClientEmail} disabled={!hasClientEmail} />
+                  {hasClientEmail ? 'Отправить клиенту письмо со ссылкой' : 'У клиента нет email — скопируйте ссылку и отправьте в WhatsApp'}
+                </label>
+                <SubmitButton>Сохранить ссылку на оплату картой</SubmitButton>
+              </ActionForm>
+            </>
+          )}
+          <ActionForm action={cardCheckAction}>
+            <input type="hidden" name="bookingId" value={booking.id} />
+            <SubmitButton variant="secondary" pendingLabel="Проверяем…">
+              Проверить оплату в банке
+            </SubmitButton>
+          </ActionForm>
+        </div>
       )}
 
       {can.record && !cancelled && (

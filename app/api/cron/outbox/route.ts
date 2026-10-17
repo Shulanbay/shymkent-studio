@@ -4,6 +4,8 @@ import { isAuthorizedCron } from '@/lib/outbox/cron-auth';
 import { prisma } from '@/lib/db';
 import { log } from '@/lib/log';
 import { MAX_BATCH, cleanupCompletedJobs, processOutbox } from '@/lib/outbox/process';
+import { scheduleOutboxProcessing } from '@/lib/outbox/schedule';
+import { reconcileRecentCardPayments } from '@/lib/payments/card';
 
 export const dynamic = 'force-dynamic';
 // One batch (≤ 100 jobs, each with a 15 s network timeout at most) fits comfortably.
@@ -20,13 +22,19 @@ async function handle(request: NextRequest) {
   }
   const requested = Number(request.nextUrl.searchParams.get('limit') ?? 50);
   const limit = Number.isFinite(requested) ? Math.min(Math.max(1, Math.floor(requested)), MAX_BATCH) : 50;
+  // Card payments whose bank notification was lost are settled from the bank's status.
+  const cards = await reconcileRecentCardPayments(prisma).catch((error) => {
+    log.warn('card.cron_reconcile_failed', { error });
+    return { checked: 0, jobIds: [] as string[] };
+  });
+  scheduleOutboxProcessing(cards.jobIds);
   const result = await processOutbox(prisma, { limit });
   if (result.claimed > 0) log.info('outbox.cron.batch', { ...result });
   const cleaned = await cleanupCompletedJobs(prisma, Number(process.env.OUTBOX_RETENTION_DAYS || 30));
   // Housekeeping of other expiring rows.
   await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   await prisma.rateLimit.deleteMany({ where: { resetAt: { lt: new Date() } } });
-  return NextResponse.json({ ...result, cleaned }, { headers: noStore });
+  return NextResponse.json({ ...result, cleaned, cardPaymentsChecked: cards.checked }, { headers: noStore });
 }
 
 export const GET = handle;

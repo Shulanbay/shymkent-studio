@@ -93,6 +93,15 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
             ['База данных', readiness.checks.database === 'ok', readiness.checks.database === 'ok' ? 'доступна' : 'недоступна'],
             ['Миграции', readiness.checks.migrations === 'ok', readiness.checks.migrations === 'ok' ? 'все применены' : 'есть неприменённые — выполните npm run db:deploy'],
             ['Конфигурация', envReport.errors.length === 0, envReport.errors.length === 0 ? 'без ошибок' : `ошибок: ${envReport.errors.length}`],
+            [
+              'Оплата картой (Halyk ePay)',
+              envReport.integrations.cardPayments,
+              envReport.integrations.cardPayments
+                ? process.env.EPAY_MODE?.trim() === 'production'
+                  ? 'подключена'
+                  : 'тестовый режим — деньги не списываются'
+                : 'не подключена (EPAY_* не заданы)',
+            ],
             ['Часовой пояс', readiness.checks.timezone === 'ok', readiness.checks.timezone === 'ok' ? 'Asia/Almaty, UTC+5' : 'устаревшие данные часовых поясов — обновите Node.js'],
             [
               'Очередь',

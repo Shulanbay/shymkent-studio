@@ -34,6 +34,9 @@ const nextConfig = {
       { source: '/api/cron/:path*', headers: privateHeaders },
       { source: '/api/bookings', headers: privateHeaders },
       { source: '/api/tours', headers: privateHeaders },
+      { source: '/api/pay/:path*', headers: privateHeaders },
+      { source: '/api/payments/:path*', headers: privateHeaders },
+      { source: '/pay/:path*', headers: privateHeaders },
       { source: '/api/health', headers: privateHeaders },
       { source: '/api/ready', headers: privateHeaders },
     ];

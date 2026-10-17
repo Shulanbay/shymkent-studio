@@ -8,7 +8,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
 } from '@/lib/admin/labels';
-import { PAYMENT_METHODS, listDebts, listPayments, paymentFiltersSchema } from '@/lib/admin/payments';
+import { ALL_PAYMENT_METHODS, listDebts, listPayments, paymentFiltersSchema } from '@/lib/admin/payments';
 import { requirePermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { formatKzPhone } from '@/lib/phone';
@@ -75,7 +75,7 @@ export default async function PaymentsPage(props: { searchParams: Promise<Record
             <Field id="method" label="Способ">
               <select id="method" name="method" defaultValue={f.method ?? ''} className={inputClass}>
                 <option value="">Все</option>
-                {PAYMENT_METHODS.map((m) => (
+                {ALL_PAYMENT_METHODS.map((m) => (
                   <option key={m} value={m}>
                     {PAYMENT_METHOD_LABELS[m]}
                   </option>

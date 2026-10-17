@@ -63,7 +63,7 @@ describe('environment validation', () => {
   it('reports configured integrations and never echoes secret values', () => {
     const env = prodEnv({ SMTP_HOST: 'smtp.example.test', SMTP_USER: 'u', SMTP_PASSWORD: 'super-secret-smtp-password', ADMIN_NOTIFICATION_EMAIL: 'a@example.test' });
     const r = validateEnv(env);
-    expect(r.integrations).toEqual({ email: true, calendar: false, sheets: false });
+    expect(r.integrations).toEqual({ email: true, calendar: false, sheets: false, cardPayments: false });
     expect(JSON.stringify(r)).not.toContain('super-secret-smtp-password');
     expect(JSON.stringify(validateEnv(prodEnv({ AUTH_SECRET: 'x'.repeat(10) })))).not.toContain('xxxxxxxxxx');
   });

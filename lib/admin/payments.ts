@@ -16,7 +16,9 @@ import { optionalStudioDateTime } from './zod-helpers';
 
 type Tx = Prisma.TransactionClient;
 
+/** Methods staff record by hand. CARD entries are created only by the Halyk ePay flow. */
 export const PAYMENT_METHODS = ['KASPI', 'BANK_TRANSFER', 'CASH', 'OTHER'] as const;
+export const ALL_PAYMENT_METHODS = [...PAYMENT_METHODS, 'CARD'] as const;
 const MAX_AMOUNT = 10_000_000;
 
 const amountSchema = z
@@ -44,7 +46,7 @@ export function derivePaymentStatus(total: number, netPaid: number, hasSettledRe
 }
 
 /** Locks the booking row so concurrent ledger writes for one booking are serialised. */
-async function lockBooking(tx: Tx, bookingId: string) {
+export async function lockBooking(tx: Tx, bookingId: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`;
   if (rows.length === 0) throw new RuleError('Заказ не найден');
   return tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
@@ -170,6 +172,7 @@ export async function settlePendingPayment(
     const booking = await lockBooking(tx, found.bookingId);
     const payment = await tx.payment.findUniqueOrThrow({ where: { id: input.paymentId } });
     if (payment.status !== 'PENDING') throw new RuleError('Изменить можно только ожидающий платёж');
+    if (payment.method === 'CARD') throw new RuleError('Оплату картой подтверждает банк: нажмите «Проверить оплату в банке»');
     if (input.outcome === 'PAID') {
       const paid = await netPaid(tx, booking.id);
       if (paid + payment.amount > booking.totalAmount) throw new RuleError('Оплата превышает стоимость заказа');
@@ -253,6 +256,7 @@ export async function reversePayment(db: PrismaClient, actor: SessionUser, input
     if (original.kind === 'REVERSAL') throw new RuleError('Сторнирующую операцию нельзя сторнировать');
     if (original.status !== 'PAID') throw new RuleError('Сторнировать можно только проведённую операцию');
     if (original.reversedBy) throw new RuleError('Эта операция уже сторнирована');
+    if (original.method === 'CARD') throw new RuleError('Операцию по карте нельзя сторнировать: деньги возвращаются через «Вернуть на карту»');
     const paid = await netPaid(tx, booking.id);
     if (paid - original.signedAmount < 0) {
       throw new RuleError('После сторно сумма оплаты стала бы отрицательной — сначала сторнируйте возврат');
@@ -285,11 +289,17 @@ export async function reversePayment(db: PrismaClient, actor: SessionUser, input
 
 // ─── Payment link ─────────────────────────────────────────────────────────────
 
-export async function setPaymentLink(db: PrismaClient, actor: SessionUser, input: { bookingId: string; url: string; notify: boolean }) {
-  const url = z
-    .url({ protocol: /^https$/, message: 'Ссылка на оплату должна начинаться с https://' })
-    .max(1000)
-    .parse(input.url.trim());
+export async function setPaymentLink(
+  db: PrismaClient,
+  actor: SessionUser,
+  input: { bookingId: string; url: string; notify: boolean; /** Our own /pay link (may be http:// in local development). */ trusted?: boolean },
+) {
+  const url = input.trusted
+    ? input.url
+    : z
+        .url({ protocol: /^https$/, message: 'Ссылка на оплату должна начинаться с https://' })
+        .max(1000)
+        .parse(input.url.trim());
   return db.$transaction(async (tx) => {
     const booking = await lockBooking(tx, input.bookingId);
     if (booking.status === 'CANCELLED') throw new RuleError('Заказ отменён');
@@ -321,7 +331,7 @@ export const paymentFiltersSchema = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
   status: z.enum(['PENDING', 'PAID', 'FAILED']).optional().catch(undefined),
   kind: z.enum(['PAYMENT', 'REFUND', 'REVERSAL']).optional().catch(undefined),
-  method: z.enum(PAYMENT_METHODS).optional().catch(undefined),
+  method: z.enum(ALL_PAYMENT_METHODS).optional().catch(undefined),
   from: optionalDate,
   to: optionalDate,
   page: z.coerce.number().int().min(1).max(10_000).catch(1),

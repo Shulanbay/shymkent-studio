@@ -58,6 +58,8 @@ enum PaymentMethod {
   CASH
   BANK_TRANSFER
   OTHER
+  /// Bank card through Halyk ePay (online, on the bank's page).
+  CARD
 }
 
 enum PaymentStatus {
@@ -329,36 +331,42 @@ model Booking {
 /// PAYMENT = money in, REFUND = money out, REVERSAL = compensating entry that
 /// cancels a mistaken PAYMENT/REFUND. Settled rows are never edited or deleted.
 model Payment {
-  id           String        @id @default(cuid())
-  bookingId    String
-  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  kind         PaymentKind   @default(PAYMENT)
+  id                    String        @id @default(cuid())
+  bookingId             String
+  booking               Booking       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  kind                  PaymentKind   @default(PAYMENT)
   /// Always positive.
-  amount       Int
+  amount                Int
   /// +amount for money in, −amount for money out; Booking.paidAmount = Σ signedAmount of PAID rows.
-  signedAmount Int
-  method       PaymentMethod
-  status       PaymentStatus @default(PENDING)
+  signedAmount          Int
+  method                PaymentMethod
+  status                PaymentStatus @default(PENDING)
   /// The entry this REVERSAL cancels (one reversal per entry).
-  reversesId   String?       @unique
-  reverses     Payment?      @relation("PaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
-  reversedBy   Payment?      @relation("PaymentReversal")
+  reversesId            String?       @unique
+  reverses              Payment?      @relation("PaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy            Payment?      @relation("PaymentReversal")
   /// Link to a receipt / screenshot / bank confirmation.
-  proofUrl     String?
+  proofUrl              String?
   /// Provider transaction id, receipt number, etc.
-  reference    String?
+  reference             String?
   /// Name of the payment provider adapter ("manual", "kaspi", …).
-  provider     String        @default("manual")
+  provider              String        @default("manual")
   /// Payment link sent to the client (e.g. Kaspi invoice link).
-  paymentUrl   String?
-  note         String?
+  paymentUrl            String?
+  note                  String?
   /// Idempotency key of the CRM form submission: a repeated submit returns the first entry.
-  requestKey   String?       @unique
-  recordedById String?
-  recordedBy   User?         @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
-  paidAt       DateTime?     @db.Timestamptz(3)
-  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  requestKey            String?       @unique
+  /// Online payments: provider invoice number (ePay invoiceID, digits from EpayInvoiceSeq).
+  providerInvoiceId     String?       @unique
+  /// Online payments: provider transaction id (needed for refunds).
+  providerTransactionId String?
+  /// Online payments: SHA-256 of the per-payment secret the provider echoes in its notification.
+  providerSecretHash    String?
+  recordedById          String?
+  recordedBy            User?         @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  paidAt                DateTime?     @db.Timestamptz(3)
+  createdAt             DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([bookingId])
   @@index([status])

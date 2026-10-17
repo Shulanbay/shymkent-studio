@@ -26,6 +26,7 @@ import { todayInStudio, utcToZoned } from '@/lib/time';
 import { amountAction, cancelAction, changeStatusAction, createLeadFromBookingAction, detailsAction, rescheduleAction } from '../actions';
 import { createTaskAction } from '../../production/actions';
 import { PaymentsBlock } from '@/components/admin/PaymentsBlock';
+import { cardPayUrl } from '@/lib/payments/card';
 import { PRODUCTION_TYPES } from '@/lib/settings-schema';
 
 export const metadata = { title: 'Заказ' };
@@ -418,6 +419,7 @@ export default async function BookingDetailPage(props: { params: Promise<{ id: s
                 payments={booking.payments}
                 can={{ view: true, record: can.amount, adjust: can.refund }}
                 hasClientEmail={Boolean(booking.client.email)}
+                cardPayUrl={cardPayUrl(booking.id)}
               />
             ) : (
               <p className="text-sm">
