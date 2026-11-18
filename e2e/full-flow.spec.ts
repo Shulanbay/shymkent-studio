@@ -289,7 +289,7 @@ test('19. layouts work on a phone and in Kazakh', async ({ browser }) => {
   await expect(page).toHaveURL(/\/kk\/contacts$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'kk');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Байланыс');
-  await expect(page.locator('header').getByRole('link', { name: /^Қоңырау шалу/ })).toHaveAttribute('href', 'tel:+77005030501');
+  await expect(page.locator('header').getByRole('link', { name: /^Қоңырау шалу/ })).toHaveAttribute('href', 'tel:+77777030501');
   await expect(page).toHaveTitle(/байланыс деректері/i);
   // The choice is remembered: an unprefixed link opens the Kazakh page.
   await page.goto('/rooms/small');
@@ -350,8 +350,8 @@ test('call bar, header offset and client-facing booking texts', async ({ page })
   await page.goto('/');
   const call = page.locator('header').getByRole('link', { name: /^Позвонить/ });
   await expect(call).toBeVisible();
-  await expect(call).toHaveAttribute('href', 'tel:+77005030501');
-  await expect(call).toContainText('+7 700 503 05 01');
+  await expect(call).toHaveAttribute('href', 'tel:+77777030501');
+  await expect(call).toContainText('+7 777 703 05 01');
   // The fixed header never covers the page content or an anchor target.
   const headerBottom = await page.locator('header').evaluate((h) => h.getBoundingClientRect().bottom);
   const heroTop = await page.locator('main section').first().evaluate((s) => s.getBoundingClientRect().top);

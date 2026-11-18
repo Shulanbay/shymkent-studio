@@ -225,7 +225,7 @@ test('weak network: skeleton while loading, a stale answer never wins, errors of
   await page.locator(`[role="radio"][data-date="${day(7)}"]`).click();
   const alert = page.getByRole('alert').filter({ hasText: 'Нет соединения с сервером' });
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('href', /wa\.me\/77005030501/);
+  await expect(alert.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('href', /wa\.me\/77777030501/);
   await page.unroute('**/api/availability?*');
   await alert.getByRole('button', { name: 'Повторить' }).click();
   await expect(page.locator('label:has(input[name="time"])').first()).toBeVisible();

@@ -78,7 +78,7 @@ export const studioContactsSchema = z.object({
   studioName: z.string().trim().min(2).max(80).default('SHYMKENT STUDIO'),
   email: z.email('Некорректный email').max(254),
   phone: z.string().trim().min(5).max(32),
-  whatsapp: z.string().trim().regex(/^\d{10,15}$/, 'WhatsApp: только цифры с кодом страны, например 77005030501'),
+  whatsapp: z.string().trim().regex(/^\d{10,15}$/, 'WhatsApp: только цифры с кодом страны, например 77777030501'),
   instagram: z.string().trim().regex(/^[A-Za-z0-9._]{0,30}$/, 'Instagram: только имя аккаунта, без @ и ссылки'),
   city: z.string().trim().max(100),
   /** Street address in Russian (also used when no Kazakh version is set). */
@@ -95,8 +95,8 @@ export type StudioContacts = z.infer<typeof studioContactsSchema>;
 export const DEFAULT_STUDIO_CONTACTS: StudioContacts = {
   studioName: 'SHYMKENT STUDIO',
   email: 'salem@shymkent.studio',
-  phone: '+7 700 503 05 01',
-  whatsapp: '77005030501',
+  phone: '+7 777 703 05 01',
+  whatsapp: '77777030501',
   instagram: 'shymkent.studio',
   city: 'Шымкент',
   // Full address confirmed by the owner (2026-09).
