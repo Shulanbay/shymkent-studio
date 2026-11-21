@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { RoomImage } from '@/components/RoomImage';
 import { useLanguage } from '@/components/LanguageContext';
+import { track } from '@/lib/analytics/client';
 
 interface ImageSliderProps {
   images: string[];
@@ -19,7 +20,11 @@ export function ImageSlider({ images, alt, className = 'h-96', priority = false,
   const touchStart = useRef<number | null>(null);
   const many = images.length > 1;
 
-  const go = (delta: number) => setCurrentIndex((i) => (i + delta + images.length) % images.length);
+  const go = (delta: number) => {
+    setCurrentIndex((i) => (i + delta + images.length) % images.length);
+    // The first time a visitor browses this gallery on the page.
+    track('view_gallery', { gallery_name: alt }, { once: `gallery:${alt}` });
+  };
 
   const buttonClass =
     'absolute top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white text-text-primary rounded-full w-11 h-11 flex items-center justify-center shadow transition-opacity z-10 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100';
@@ -76,7 +81,10 @@ export function ImageSlider({ images, alt, className = 'h-96', priority = false,
               <button
                 key={image}
                 type="button"
-                onClick={() => setCurrentIndex(index)}
+                onClick={() => {
+                  setCurrentIndex(index);
+                  track('view_gallery', { gallery_name: alt }, { once: `gallery:${alt}` });
+                }}
                 className="w-7 h-7 flex items-center justify-center"
                 aria-label={t('common.goToPhoto').replace('{n}', String(index + 1))}
                 aria-current={index === currentIndex ? 'true' : undefined}

@@ -25,7 +25,7 @@ export function RoomsList() {
 
   return (
     <div>
-      <section className="py-12 md:py-24 bg-bg-light">
+      <section data-analytics-section="rooms_list" className="py-12 md:py-24 bg-bg-light">
         <div className="container-max">
           <h1 className="mb-4">{t('roomsPage.title')}</h1>
           <p className="text-lg md:text-xl text-text-secondary mb-10 md:mb-12 max-w-3xl">{t('roomsPage.subtitle')}</p>
@@ -35,7 +35,7 @@ export function RoomsList() {
               const capacity = catalog.rooms.find((r) => r.slug === room.slug)?.capacity ?? room.fallbackCapacity;
               const title = t(room.titleKey);
               return (
-                <article key={room.slug} className="flex flex-col">
+                <article data-analytics-view="service" data-analytics-id={room.slug} data-analytics-label={title} key={room.slug} className="flex flex-col">
                   <ImageSlider images={room.images} alt={title} className="h-64 mb-6" priority={index === 0} />
                   <h2 className="text-2xl md:text-3xl font-bold mb-2 text-text-primary">
                     <LocaleLink href={`/rooms/${room.slug}`} className="hover:text-brand-ink">

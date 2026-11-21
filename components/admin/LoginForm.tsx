@@ -1,18 +1,22 @@
 'use client';
 
 import { loginAction, type LoginState } from '@/app/admin/login/actions';
+import { useAdminI18n } from './i18n/AdminI18nProvider';
 import { useKeepAction } from './useKeepAction';
 
 function SubmitButton({ pending }: { pending: boolean }) {
+  const { t } = useAdminI18n();
   return (
     <button type="submit" className="btn-primary w-full disabled:opacity-60" disabled={pending} aria-disabled={pending}>
-      {pending ? 'Вход…' : 'Войти'}
+      {pending ? t('auth.signingIn') : t('auth.signIn')}
     </button>
   );
 }
 
 export function LoginForm({ next }: { next?: string }) {
   const { state, pending, formProps } = useKeepAction<LoginState>(loginAction, {});
+  const { t, serverText } = useAdminI18n();
+  const error = serverText(state.error, state.errorKey, state.vars);
 
   return (
     <form {...formProps} className="space-y-5" noValidate>
@@ -35,7 +39,7 @@ export function LoginForm({ next }: { next?: string }) {
       </div>
       <div>
         <label htmlFor="password" className="block text-sm font-semibold mb-2">
-          Пароль
+          {t('auth.password')}
         </label>
         <input
           id="password"
@@ -51,7 +55,7 @@ export function LoginForm({ next }: { next?: string }) {
       </div>
       {state.error && (
         <p id="login-error" role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-card px-4 py-3">
-          {state.error}
+          {error}
         </p>
       )}
       <SubmitButton pending={pending} />

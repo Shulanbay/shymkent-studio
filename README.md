@@ -125,3 +125,9 @@ public/translations/ ru.json, kk.json — тексты сайта
 Высота фиксированной шапки (панель звонка + меню) — `--header-height` в `app/globals.css`; от неё считаются отступ страницы, `scroll-padding-top` для якорей и липкие блоки.
 
 Шрифт Onest подключается через `next/font`: без запросов к Google из браузера посетителя, с казахскими буквами.
+
+## Аналитика и язык CRM
+
+Веб-аналитика (GTM, GA4, Google Ads, Meta, TikTok, Reddit, X), согласие на cookie, атрибуция,
+серверные конверсии и раздел CRM «Аналитика» описаны в [ANALYTICS_SETUP.md](ANALYTICS_SETUP.md).
+CRM работает на русском, казахском и английском (`lib/admin-i18n/`, переключатель RU · KK · EN).

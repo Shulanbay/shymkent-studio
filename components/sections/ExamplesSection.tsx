@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useLanguage } from '@/components/LanguageContext';
+import { track } from '@/lib/analytics/client';
 
 const EXAMPLES = [
   { titleKey: 'examples.video1', videoId: 'PnKCeCr6LaI' },
@@ -30,7 +31,10 @@ function LiteYouTube({ videoId, title }: { videoId: string; title: string }) {
   return (
     <button
       type="button"
-      onClick={() => setActive(true)}
+      onClick={() => {
+        setActive(true);
+        track('play_video', { video_id: videoId, video_title: title, section_name: 'examples' });
+      }}
       className="relative w-full h-full group/play bg-black"
       aria-label={t('examples.play').replace('{title}', title)}
     >
@@ -56,7 +60,7 @@ function LiteYouTube({ videoId, title }: { videoId: string; title: string }) {
 export function ExamplesSection() {
   const { t } = useLanguage();
   return (
-    <section className="py-20 md:py-32 bg-white" aria-labelledby="examples-title">
+    <section data-analytics-section="examples" className="py-20 md:py-32 bg-white" aria-labelledby="examples-title">
       <div className="container-max">
         <div className="text-center mb-12 md:mb-16">
           <h2 id="examples-title" className="mb-4 text-text-primary">

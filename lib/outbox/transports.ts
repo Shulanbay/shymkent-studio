@@ -3,6 +3,9 @@ import { google } from 'googleapis';
 import nodemailer from 'nodemailer';
 import { isDryRun } from '@/lib/integrations/config';
 import { createGoogleOAuthClient, getGoogleRefreshToken } from '@/lib/integrations/google';
+import type { HttpRequest } from '@/lib/analytics/server/conversions';
+import { redactSecrets } from '@/lib/analytics/server/conversions';
+import { serverAnalyticsConfig } from '@/lib/analytics/config';
 
 // Adapters to external services. Handlers only talk to this interface, so
 // tests (and dry-run mode) substitute a recorder that never leaves the process.
@@ -33,9 +36,11 @@ export interface Transports {
    * web app must implement the upsert (see docs/INTEGRATIONS.md).
    */
   sheetsUpsert(key: string, row: Record<string, string | number>): Promise<void>;
+  /** Server-side conversion (Conversions APIs). Returns a short provider reference ("meta:200"). */
+  sendConversion(request: HttpRequest): Promise<string>;
 }
 
-type Channel = 'email' | 'calendar' | 'sheets';
+type Channel = 'email' | 'calendar' | 'sheets' | 'conversions';
 
 /** In-memory transport for tests / dry-run. Can simulate outages per channel. */
 export class RecordingTransports implements Transports {
@@ -45,6 +50,7 @@ export class RecordingTransports implements Transports {
   /** Keyed by booking number — upserts replace, like the real sheet. */
   sheets = new Map<string, Record<string, string | number>>();
   calendarDeletes: string[] = [];
+  conversions: HttpRequest[] = [];
   failing = new Set<Channel>();
 
   private guard(channel: Channel) {
@@ -68,7 +74,13 @@ export class RecordingTransports implements Transports {
     this.guard('sheets');
     this.sheets.set(key, row);
   }
+  async sendConversion(request: HttpRequest) {
+    this.guard('conversions');
+    this.conversions.push(request);
+    return `${request.platform}:dry-run`;
+  }
   reset() {
+    this.conversions = [];
     this.emails = [];
     this.calendar.clear();
     this.sheets.clear();
@@ -159,6 +171,21 @@ export function createRealTransports(): Transports {
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(`Google Sheets responded with HTTP ${response.status}`);
+    },
+    async sendConversion(request) {
+      const response = await fetch(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+        signal: AbortSignal.timeout(15_000),
+        cache: 'no-store',
+      });
+      const text = (await response.text().catch(() => '')).slice(0, 300);
+      if (!response.ok) {
+        // 4xx (bad token, invalid payload) is retried a few times too, then shows up as FAILED in the CRM.
+        throw new Error(redactSecrets(`${request.platform} responded with HTTP ${response.status}: ${text}`, serverAnalyticsConfig()));
+      }
+      return `${request.platform}:${response.status}`;
     },
   };
 }

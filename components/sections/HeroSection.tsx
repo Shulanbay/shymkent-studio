@@ -18,7 +18,7 @@ export function HeroSection() {
   ].filter((fact): fact is string => Boolean(fact));
 
   return (
-    <section className="relative overflow-hidden bg-black py-16 md:py-36">
+    <section data-analytics-section="hero" className="relative overflow-hidden bg-black py-16 md:py-36">
       <div className="pointer-events-none absolute inset-0 z-0">
         <VideoWave />
       </div>

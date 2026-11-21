@@ -7,6 +7,7 @@ import { useLanguage } from '@/components/LanguageContext';
 import { useCancellationPolicy } from '@/components/PolicyContext';
 import { formatDayLabel, formatTimeRange } from '@/lib/booking-dates';
 import { createAvailabilityLoader } from '@/lib/booking/availability-client';
+import { attributionPayload, flush, newEventId, sha256, track, wantsEnhancedConversions } from '@/lib/analytics/client';
 import { formatKzPhone, normalizeKzPhone } from '@/lib/phone';
 import { policyTexts } from '@/lib/policy';
 import { computeBookingPrice, durationOptions } from '@/lib/pricing';
@@ -29,6 +30,7 @@ import { ServiceStep } from './ServiceStep';
 
 const TOTAL_STEPS = 4;
 const SUCCESS = TOTAL_STEPS + 1;
+const STEP_NAMES = ['', 'package', 'room', 'schedule', 'contacts'];
 const SLOT_ERROR_CODES = new Set(['SLOT_TAKEN', 'PAST', 'TOO_SOON', 'TOO_FAR', 'CLOSED', 'OUTSIDE_HOURS', 'OFF_GRID', 'INVALID_DATE']);
 
 function newKey(): string {
@@ -76,12 +78,45 @@ export function BookingForm() {
   const idempotencyKey = useRef('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const loader = useMemo(() => createAvailabilityLoader(), []);
+  // Analytics: one booking flow per mount; completed only when the server has saved the request.
+  const flow = useRef({ begun: false, completed: false, step: 1 });
 
   const service = catalog.services.find((s) => s.slug === serviceSlug);
   const room = catalog.rooms.find((r) => r.slug === roomSlug);
   const durations = useMemo(() => (service ? durationOptions(service) : []), [service]);
   const price = service && duration ? computeBookingPrice(service, duration) : null;
   const normalizedPhone = normalizeKzPhone(contact.phone);
+  flow.current.step = step;
+
+  const serviceParams = (slug = serviceSlug) => {
+    const s = catalog.services.find((x) => x.slug === slug);
+    return s ? { package_id: s.slug, package_name: language === 'kk' ? s.nameKk : s.nameRu } : {};
+  };
+  const roomParams = (slug = roomSlug) => {
+    const r = catalog.rooms.find((x) => x.slug === slug);
+    return r ? { service_id: r.slug, service_name: language === 'kk' ? r.nameKk : r.nameRu } : {};
+  };
+  const begin = () => {
+    if (flow.current.begun) return;
+    flow.current.begun = true;
+    track('begin_booking', { ...serviceParams(), ...roomParams(), value: service?.basePrice, booking_step: step }, { once: idempotencyKey.current || 'booking' });
+  };
+
+  // Left with a started, unfinished request (another page, closed tab).
+  useEffect(() => {
+    const abandoned = () => {
+      const f = flow.current;
+      if (!f.begun || f.completed) return;
+      f.completed = true;
+      track('booking_abandoned', { booking_step: f.step, booking_step_name: STEP_NAMES[f.step] });
+      flush(true);
+    };
+    window.addEventListener('pagehide', abandoned);
+    return () => {
+      window.removeEventListener('pagehide', abandoned);
+      abandoned();
+    };
+  }, []);
 
   // "Today" is the studio's day (Asia/Almaty), not the device's.
   useEffect(() => {
@@ -144,6 +179,10 @@ export function BookingForm() {
     }
     setSubmitting(true);
     setSubmitError(null);
+    begin();
+    track('form_submit', { form_name: 'booking', ...serviceParams(), ...roomParams() });
+    // The same id goes to the server for Conversions API de-duplication.
+    const leadEventId = newEventId();
     try {
       const res = await fetch('/api/bookings', {
         method: 'POST',
@@ -163,10 +202,35 @@ export function BookingForm() {
           locale: language,
           idempotencyKey: idempotencyKey.current,
           website: contact.honeypot,
+          attribution: attributionPayload(leadEventId),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { bookingNumber?: string; error?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { bookingNumber?: string; total?: number; duplicate?: boolean; error?: string; message?: string };
       if (res.ok && data.bookingNumber) {
+        flow.current.completed = true;
+        if (!data.duplicate) {
+          const hashed = wantsEnhancedConversions()
+            ? {
+                sha256_email_address: contact.email ? await sha256(contact.email.trim().toLowerCase()) : undefined,
+                sha256_phone_number: normalizedPhone ? await sha256(normalizedPhone) : undefined,
+              }
+            : undefined;
+          track(
+            'booking_completed',
+            {
+              booking_id: data.bookingNumber,
+              ...serviceParams(),
+              ...roomParams(),
+              booking_date: date,
+              booking_time: time,
+              duration_minutes: duration,
+              participants,
+              value: data.total ?? (price?.ok ? price.total : undefined),
+              currency: 'KZT',
+            },
+            { eventId: leadEventId, once: data.bookingNumber, scope: 'session', hashedUserData: hashed },
+          );
+        }
         setResult({ number: data.bookingNumber });
         setStep(SUCCESS);
         return;
@@ -227,6 +291,10 @@ export function BookingForm() {
   const nextLabels = ['', t('booking.toRoom'), t('booking.toSchedule'), t('booking.toContacts')];
   const goTo = (next: number) => {
     setSubmitError((current) => (current?.slotProblem && next !== 3 ? null : current));
+    if (next > step) {
+      begin();
+      track('booking_step_completed', { booking_step: step, booking_step_name: STEP_NAMES[step], ...serviceParams(), ...roomParams() }, { once: `${idempotencyKey.current}:${step}` });
+    }
     setStep(next);
   };
 
@@ -266,6 +334,8 @@ export function BookingForm() {
                   services={catalog.services}
                   value={serviceSlug}
                   onChange={(s) => {
+                    begin();
+                    track('select_package', { ...serviceParams(s.slug), value: s.basePrice });
                     setServiceSlug(s.slug);
                     // A new tariff starts from its base duration (and base price).
                     setDuration(s.defaultDuration);
@@ -279,7 +349,11 @@ export function BookingForm() {
                 <RoomStep
                   rooms={catalog.rooms}
                   value={roomSlug}
-                  onChange={setRoomSlug}
+                  onChange={(slug) => {
+                    begin();
+                    track('select_service', roomParams(slug));
+                    setRoomSlug(slug);
+                  }}
                   participants={participants}
                   onParticipants={setParticipants}
                   capacity={room.capacity}
@@ -297,7 +371,10 @@ export function BookingForm() {
                   onDuration={setDuration}
                   date={date}
                   onDate={(next) => {
-                    if (next !== date) setTime('');
+                    if (next !== date) {
+                      setTime('');
+                      track('select_booking_date', { booking_date: next, ...serviceParams(), ...roomParams() });
+                    }
                     setTimeReset(false);
                     setDate(next);
                   }}
@@ -305,6 +382,7 @@ export function BookingForm() {
                   onTime={(next) => {
                     setTimeReset(false);
                     setSubmitError(null);
+                    if (next && next !== time) track('select_booking_time', { booking_date: date, booking_time: next, duration_minutes: duration, ...serviceParams(), ...roomParams() });
                     setTime(next);
                   }}
                   today={today}
@@ -321,7 +399,10 @@ export function BookingForm() {
                 <>
                   <ContactStep
                     values={contact}
-                    onChange={(patch) => setContact((current) => ({ ...current, ...patch }))}
+                    onChange={(patch) => {
+                      track('form_start', { form_name: 'booking' }, { once: idempotencyKey.current || 'booking', scope: 'session' });
+                      setContact((current) => ({ ...current, ...patch }));
+                    }}
                     errors={attempted ? errors : {}}
                     review={review}
                     totalLabel={`${formatPrice(total)} ₸`}

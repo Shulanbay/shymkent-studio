@@ -6,6 +6,7 @@ import { log } from '@/lib/log';
 import { MAX_BATCH, cleanupCompletedJobs, processOutbox } from '@/lib/outbox/process';
 import { scheduleOutboxProcessing } from '@/lib/outbox/schedule';
 import { reconcileRecentCardPayments } from '@/lib/payments/card';
+import { cleanupAnalytics } from '@/lib/analytics/server/collect';
 
 export const dynamic = 'force-dynamic';
 // One batch (≤ 100 jobs, each with a 15 s network timeout at most) fits comfortably.
@@ -34,6 +35,7 @@ async function handle(request: NextRequest) {
   // Housekeeping of other expiring rows.
   await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   await prisma.rateLimit.deleteMany({ where: { resetAt: { lt: new Date() } } });
+  await cleanupAnalytics(prisma, Number(process.env.ANALYTICS_RETENTION_DAYS || 400)).catch((error) => log.warn('analytics.cleanup_failed', { error }));
   return NextResponse.json({ ...result, cleaned, cardPaymentsChecked: cards.checked }, { headers: noStore });
 }
 

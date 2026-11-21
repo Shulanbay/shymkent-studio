@@ -2,7 +2,7 @@
 // including tests and client components (it contains no secrets).
 // The server is the only place where these checks are enforced.
 
-export const ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATOR', 'EDITOR'] as const;
+export const ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATOR', 'EDITOR', 'ANALYST'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -11,6 +11,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   MANAGER: 'Менеджер',
   OPERATOR: 'Оператор',
   EDITOR: 'Монтажёр',
+  ANALYST: 'Аналитик (только просмотр)',
 };
 
 export const PERMISSIONS = [
@@ -37,6 +38,10 @@ export const PERMISSIONS = [
   'settings:manage',
   'integrations:manage',
   'users:manage',
+  /** Marketing analytics dashboard, attribution, aggregated bookings (no contact data). */
+  'analytics:view',
+  /** Ad spend entries, test events, diagnostics actions. */
+  'analytics:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -72,6 +77,8 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'tours:manage',
   ]),
   EDITOR: new Set<Permission>(['dashboard:view', 'payments:view', 'production:view', 'production:work']),
+  // Read-only marketing analytics: no CRM records, contacts, payments, settings, secrets or users.
+  ANALYST: new Set<Permission>(['analytics:view']),
 };
 
 export function isRole(value: unknown): value is Role {

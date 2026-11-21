@@ -3,8 +3,7 @@ import { notFound } from 'next/navigation';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { ActivityList } from '@/components/admin/ActivityList';
 import { Badge, cardClass, inputClass, linkButtonClass } from '@/components/admin/ui';
-import { formatDate, formatDateTime, formatTime } from '@/lib/admin/format';
-import { TOUR_FORMAT_LABELS, TOUR_STATUS_LABELS, TOUR_STATUS_STYLES, TOUR_TRANSITIONS } from '@/lib/admin/labels';
+import { TOUR_STATUS_STYLES, TOUR_TRANSITIONS } from '@/lib/admin/labels';
 import { hasPermission } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
@@ -16,13 +15,19 @@ import { loadTourBusy } from '@/lib/bookings/shared';
 import { getWorkingHours } from '@/lib/settings';
 import { todayInStudio } from '@/lib/time';
 import { Field } from '@/components/admin/ui';
+import { labelOf } from '@/lib/admin-i18n/labels';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
 
-export const metadata = { title: 'Тур' };
+export async function generateMetadata() {
+  const { t } = await getAdminI18n();
+  return { title: t('trd.tur') };
+}
 
 export default async function TourDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ rd?: string }> }) {
   const params = await props.params;
   const searchParams = await props.searchParams;
   const user = await requirePermission('tours:view');
+  const { t, f: fmt } = await getAdminI18n();
   const canManage = hasPermission(user.role, 'tours:manage');
   const canSeeClients = hasPermission(user.role, 'clients:view');
   const tour = await prisma.tourRequest.findUnique({ where: { id: params.id }, include: { client: true } });
@@ -55,24 +60,24 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
     <div className="space-y-6 max-w-4xl">
       <div>
         <Link href="/admin/tours" className="text-sm text-text-secondary hover:underline">
-          ← Все туры
+          {t('trd.vseTury')}
         </Link>
         <h1 className="text-2xl md:text-3xl font-bold flex flex-wrap items-center gap-3 mt-1">
-          Тур {formatTourNumber(tour.requestNumber)} <Badge className={TOUR_STATUS_STYLES[tour.status]}>{TOUR_STATUS_LABELS[tour.status]}</Badge>
+          {t('trd.title', { n: formatTourNumber(tour.requestNumber) })} <Badge className={TOUR_STATUS_STYLES[tour.status]}>{labelOf(t, 'tourStatus', tour.status)}</Badge>
         </h1>
-        <p className="text-text-secondary text-sm mt-1">Заявка создана {formatDateTime(tour.createdAt)}</p>
+        <p className="text-text-secondary text-sm mt-1">{t('trd.created', { d: fmt.dateTime(tour.createdAt) })}</p>
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">
         <section className={cardClass} aria-labelledby="when-h">
           <h2 id="when-h" className="text-lg font-bold mb-3">
-            Когда
+            {t('trd.kogda')}
           </h2>
           <p className="font-semibold">
-            {formatDate(tour.scheduledAt)}, {formatTime(tour.scheduledAt)}–{formatTime(tour.scheduledEnd)}
+            {fmt.date(tour.scheduledAt)}, {fmt.time(tour.scheduledAt)}–{fmt.time(tour.scheduledEnd)}
           </p>
-          <p className="text-sm text-text-secondary">Формат: {tour.format ? TOUR_FORMAT_LABELS[tour.format] ?? tour.format : 'не указан'}</p>
-          <p className="text-sm text-text-secondary">Согласие на обработку данных: {formatDateTime(tour.consentAt)}</p>
+          <p className="text-sm text-text-secondary">{t('trd.formatLine', { v: tour.format ? labelOf(t, 'tourFormat', tour.format) : t('trd.neUkazan') })}</p>
+          <p className="text-sm text-text-secondary">{t('trd.consent', { d: fmt.dateTime(tour.consentAt) })}</p>
           {canManage && TOUR_TRANSITIONS[tour.status].length > 0 && (
             <ActionForm action={tourStatusAction} className="flex flex-wrap gap-2 mt-4">
               <input type="hidden" name="tourId" value={tour.id} />
@@ -84,7 +89,7 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
                   value={s}
                   className="px-3 py-1.5 rounded-xl text-sm font-semibold border border-border-light bg-white hover:border-brand"
                 >
-                  → {TOUR_STATUS_LABELS[s]}
+                  → {labelOf(t, 'tourStatus', s)}
                 </button>
               ))}
             </ActionForm>
@@ -93,11 +98,11 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
 
         <section className={cardClass} aria-labelledby="client-h">
           <h2 id="client-h" className="text-lg font-bold mb-3">
-            Клиент
+            {t('trd.klient')}
           </h2>
           <p className="font-semibold">{tour.client.name}</p>
           <p className="text-sm">{formatKzPhone(tour.client.normalizedPhone)}</p>
-          <p className="text-sm text-text-secondary">Язык: {tour.locale === 'KK' ? 'казахский' : 'русский'}</p>
+          <p className="text-sm text-text-secondary">{t('bkd.language', { l: tour.locale === 'KK' ? t('trd.kazahskiy') : t('trd.russkiy') })}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             <a
               href={`https://wa.me/${tour.client.normalizedPhone.replace('+', '')}`}
@@ -109,7 +114,7 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
             </a>
             {canSeeClients && (
               <Link href={`/admin/clients/${tour.client.id}`} className={linkButtonClass}>
-                Карточка клиента
+                {t('trd.kartochkaKlienta')}
               </Link>
             )}
           </div>
@@ -119,26 +124,26 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
       {canReschedule && (
         <section className={cardClass} aria-labelledby="resched-h">
           <h2 id="resched-h" className="text-lg font-bold mb-1">
-            Перенос тура
+            {t('trd.perenosTura')}
           </h2>
-          <p className="text-sm text-text-secondary mb-3">Туры не пересекаются друг с другом; записи в комнатах на туры не влияют.</p>
+          <p className="text-sm text-text-secondary mb-3">{t('trd.turyNePeresekayutsya')}</p>
           <form method="get" className="flex flex-wrap items-end gap-2 mb-3">
-            <Field id="rd" label="Новая дата">
+            <Field id="rd" label={t('trd.novayaData')}>
               <input id="rd" name="rd" type="date" defaultValue={rescheduleDate ?? todayInStudio()} className={inputClass} />
             </Field>
             <button type="submit" className={linkButtonClass}>
-              Показать время
+              {t('trd.pokazatVremya')}
             </button>
           </form>
           {rescheduleDate &&
             (slots.length === 0 ? (
-              <p className="text-sm text-text-secondary">Свободного времени нет.</p>
+              <p className="text-sm text-text-secondary">{t('trd.svobodnogoVremeniNet')}</p>
             ) : (
               <ActionForm action={rescheduleTourAction}>
                 <input type="hidden" name="tourId" value={tour.id} />
                 <input type="hidden" name="date" value={rescheduleDate} />
                 <fieldset>
-                  <legend className="text-xs font-semibold mb-2">Время на {rescheduleDate}</legend>
+                  <legend className="text-xs font-semibold mb-2">{t('bkd.timeOn', { d: fmt.day(rescheduleDate) })}</legend>
                   <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 mb-3">
                     {slots.map((slot) => (
                       <label
@@ -151,7 +156,7 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
                     ))}
                   </div>
                 </fieldset>
-                <SubmitButton>Перенести</SubmitButton>
+                <SubmitButton>{t('trd.perenesti')}</SubmitButton>
               </ActionForm>
             ))}
         </section>
@@ -159,21 +164,21 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
 
       <section className={cardClass} aria-labelledby="notes-h">
         <h2 id="notes-h" className="text-lg font-bold mb-3">
-          Заметки
+          {t('trd.zametki')}
         </h2>
         <ActionForm action={tourNotesAction} className="space-y-3">
           <input type="hidden" name="tourId" value={tour.id} />
           <label htmlFor="notes" className="sr-only">
-            Заметки
+            {t('trd.zametki')}
           </label>
           <textarea id="notes" name="notes" rows={4} maxLength={5000} defaultValue={tour.notes ?? ''} disabled={!canManage} className={inputClass} />
-          {canManage && <SubmitButton>Сохранить</SubmitButton>}
+          {canManage && <SubmitButton>{t('trd.sohranit')}</SubmitButton>}
         </ActionForm>
       </section>
 
       <section className={cardClass} aria-labelledby="hist-h">
         <h2 id="hist-h" className="text-lg font-bold mb-3">
-          История
+          {t('trd.istoriya')}
         </h2>
         <ActivityList items={activity} />
       </section>

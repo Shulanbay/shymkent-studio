@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAdminI18n } from './i18n/AdminI18nProvider';
 
 export interface NavItem {
   href: string;
@@ -10,8 +11,9 @@ export interface NavItem {
 
 export function AdminNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
+  const { t } = useAdminI18n();
   return (
-    <nav aria-label="Разделы CRM">
+    <nav aria-label={t('shell.navLabel')}>
       <ul className="flex md:flex-col gap-1 overflow-x-auto">
         {items.map((item) => {
           const active = item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href);

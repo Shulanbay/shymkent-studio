@@ -2,17 +2,21 @@ import Link from 'next/link';
 import type { IntegrationJobStatus, Prisma } from '@prisma/client';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { Badge, EmptyState, PageHeader, cardClass, linkButtonClass } from '@/components/admin/ui';
-import { formatDateTime } from '@/lib/admin/format';
 import { requirePermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { validateEnv } from '@/lib/env-schema';
 import { getIntegrationConfig, isDryRun } from '@/lib/integrations/config';
 import { checkReadiness } from '@/lib/readiness';
 import { getIntegrationSwitches } from '@/lib/settings';
-import { JOB_LABELS, jobStatusText, type JobType } from '@/lib/outbox/jobs';
+import { isMessageKey } from '@/lib/admin-i18n';
 import { processQueueAction, retryJobAction } from './actions';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
+import type { MessageKey } from '@/lib/admin-i18n';
 
-export const metadata = { title: 'Интеграции' };
+export async function generateMetadata() {
+  const { t } = await getAdminI18n();
+  return { title: t('nav.integrations') };
+}
 
 const STATUS_STYLES: Record<IntegrationJobStatus, string> = {
   PENDING: 'bg-amber-100 text-amber-800',
@@ -21,14 +25,15 @@ const STATUS_STYLES: Record<IntegrationJobStatus, string> = {
   FAILED: 'bg-red-100 text-red-800',
 };
 
-const FILTERS: Record<string, { label: string; where: Prisma.IntegrationJobWhereInput }> = {
-  problems: { label: 'Требуют внимания', where: { OR: [{ status: 'FAILED' }, { status: 'PENDING', attempts: { gt: 0 } }] } },
-  pending: { label: 'В очереди', where: { status: { in: ['PENDING', 'PROCESSING'] } } },
-  completed: { label: 'Выполненные', where: { status: 'COMPLETED' } },
-  all: { label: 'Все', where: {} },
+const FILTERS: Record<string, { label: MessageKey; where: Prisma.IntegrationJobWhereInput }> = {
+  problems: { label: 'int.trebuyutVnimaniya', where: { OR: [{ status: 'FAILED' }, { status: 'PENDING', attempts: { gt: 0 } }] } },
+  pending: { label: 'int.vOcheredi', where: { status: { in: ['PENDING', 'PROCESSING'] } } },
+  completed: { label: 'int.vypolnennye', where: { status: 'COMPLETED' } },
+  all: { label: 'int.vse', where: {} },
 };
 
 export default async function IntegrationsPage(props: { searchParams: Promise<{ f?: string; retried?: string }> }) {
+  const { t, f: fmt } = await getAdminI18n();
   const searchParams = await props.searchParams;
   await requirePermission('integrations:view');
   const filterKey = searchParams.f && FILTERS[searchParams.f] ? searchParams.f : 'problems';
@@ -51,31 +56,31 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
   return (
     <div className="space-y-6 max-w-6xl">
       <PageHeader
-        title="Очередь интеграций"
-        description="Письма, Google Calendar и Google Sheets выполняются после сохранения заявки. Ошибка здесь не влияет на сам заказ."
+        title={t('int.ocheredIntegratsiy')}
+        description={t('int.pismaGoogleCalendar')}
         actions={
           <ActionForm action={processQueueAction}>
-            <SubmitButton pendingLabel="Обработка…">Обработать очередь сейчас</SubmitButton>
+            <SubmitButton pendingLabel={t('int.obrabotka')}>{t('int.obrabotatOcheredSeychas')}</SubmitButton>
           </ActionForm>
         }
       />
 
       {searchParams.retried === 'ok' && (
         <p role="status" className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-          Повтор выполнен успешно.
+          {t('int.povtorVypolnenUspeshno')}
         </p>
       )}
       {searchParams.retried === 'failed' && (
         <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-          Повтор не удался — ошибка обновлена в списке, будет новая попытка.
+          {t('int.povtorNeUdalsya')}
         </p>
       )}
-      <section className={`${cardClass} grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm`} aria-label="Настройка интеграций">
+      <section className={`${cardClass} grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm`} aria-label={t('int.nastroykaIntegratsiy')}>
         {[
-          ['Email', config.email ? (config.adminEmail ? `включён → ${config.adminEmail}` : 'нет адреса администратора') : 'не настроен'],
-          ['Google Calendar', config.calendar ? 'включён' : 'не настроен'],
-          ['Google Sheets', config.sheets ? 'включён (дополнительная копия)' : 'не настроен'],
-          ['Режим', isDryRun() ? 'dry-run: внешние сервисы не вызываются' : 'рабочий'],
+          ['Email', config.email ? (config.adminEmail ? t('int.emailOn', { to: config.adminEmail }) : t('int.noAdminEmail')) : t('int.neNastroen')],
+          ['Google Calendar', config.calendar ? t('int.vklyuchen') : t('int.neNastroen')],
+          ['Google Sheets', config.sheets ? t('int.vklyuchenDopolnitelnayaKopiy') : t('int.neNastroen')],
+          [t('int.rezhim'), isDryRun() ? t('int.dryRunVneshnie') : t('int.rabochiy')],
         ].map(([k, v]) => (
           <div key={k}>
             <p className="text-text-secondary">{k}</p>
@@ -86,33 +91,33 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
 
       <section className={cardClass} aria-labelledby="health-h">
         <h2 id="health-h" className="text-lg font-bold mb-3">
-          Состояние системы
+          {t('int.sostoyanieSistemy')}
         </h2>
         <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
           {[
-            ['База данных', readiness.checks.database === 'ok', readiness.checks.database === 'ok' ? 'доступна' : 'недоступна'],
-            ['Миграции', readiness.checks.migrations === 'ok', readiness.checks.migrations === 'ok' ? 'все применены' : 'есть неприменённые — выполните npm run db:deploy'],
-            ['Конфигурация', envReport.errors.length === 0, envReport.errors.length === 0 ? 'без ошибок' : `ошибок: ${envReport.errors.length}`],
+            [t('int.bazaDannyh'), readiness.checks.database === 'ok', readiness.checks.database === 'ok' ? t('int.dostupna') : t('int.nedostupna')],
+            [t('int.migratsii'), readiness.checks.migrations === 'ok', readiness.checks.migrations === 'ok' ? t('int.vsePrimeneny') : t('int.estNeprimenennyeVypolnite')],
+            [t('int.config'), envReport.errors.length === 0, envReport.errors.length === 0 ? t('int.noErrors') : t('int.errorsN', { n: envReport.errors.length })],
             [
-              'Оплата картой (Halyk ePay)',
+              t('int.oplataKartoyHalyk'),
               envReport.integrations.cardPayments,
               envReport.integrations.cardPayments
                 ? process.env.EPAY_MODE?.trim() === 'production'
-                  ? 'подключена'
-                  : 'тестовый режим — деньги не списываются'
-                : 'не подключена (EPAY_* не заданы)',
+                  ? t('int.podklyuchena')
+                  : t('int.testovyyRezhimDengi')
+                : t('int.nePodklyuchenaEpay'),
             ],
-            ['Часовой пояс', readiness.checks.timezone === 'ok', readiness.checks.timezone === 'ok' ? 'Asia/Almaty, UTC+5' : 'устаревшие данные часовых поясов — обновите Node.js'],
+            [t('int.chasovoyPoyas'), readiness.checks.timezone === 'ok', readiness.checks.timezone === 'ok' ? 'Asia/Almaty, UTC+5' : t('int.ustarevshieDannyeChasovyh')],
             [
-              'Очередь',
+              t('int.ochered'),
               !queueStalled,
-              queueStalled ? 'задачи ждут больше 10 минут — проверьте cron / worker' : oldestDue ? 'есть задачи к выполнению' : 'нет просроченных задач',
+              queueStalled ? t('int.zadachiZhdutBolshe') : oldestDue ? t('int.estZadachiK') : t('int.netProsrochennyhZadach'),
             ],
-            ['Последняя успешная отправка', true, lastDone?.completedAt ? formatDateTime(lastDone.completedAt) : 'ещё не было'],
+            [t('int.poslednyayaUspeshnayaOtpravk'), true, lastDone?.completedAt ? fmt.dateTime(lastDone.completedAt) : t('int.escheNeBylo')],
             [
-              'Включено в CRM',
+              t('int.vklyuchenoVCrm'),
               true,
-              [switches.email && 'email', switches.calendar && 'Calendar', switches.sheets && 'Sheets'].filter(Boolean).join(', ') || 'всё выключено',
+              [switches.email && 'email', switches.calendar && 'Calendar', switches.sheets && 'Sheets'].filter(Boolean).join(', ') || t('int.vseVyklyucheno'),
             ],
           ].map(([label, ok, text]) => (
             <li key={String(label)} className="flex items-start gap-2">
@@ -140,7 +145,7 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-text-secondary">Публичные проверки для мониторинга: /api/health (процесс жив) и /api/ready (база, миграции, конфигурация).</p>
+        <p className="mt-3 text-xs text-text-secondary">{t('int.publichnyeProverkiDlya')}</p>
       </section>
 
       <dl className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -154,7 +159,7 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
         ))}
       </dl>
 
-      <nav aria-label="Фильтр" className="flex flex-wrap gap-2">
+      <nav aria-label={t('int.filtr')} className="flex flex-wrap gap-2">
         {Object.entries(FILTERS).map(([key, f]) => (
           <Link
             key={key}
@@ -162,23 +167,23 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
             aria-current={key === filterKey ? 'page' : undefined}
             className={key === filterKey ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-brand-gradient text-on-brand' : linkButtonClass}
           >
-            {f.label}
+            {t(f.label)}
           </Link>
         ))}
       </nav>
 
       <div className={`${cardClass} p-0 md:p-0 overflow-x-auto`}>
         {jobs.length === 0 ? (
-          <EmptyState>Задач нет.</EmptyState>
+          <EmptyState>{t('int.zadachNet')}</EmptyState>
         ) : (
           <table className="w-full text-sm">
-            <caption className="sr-only">Задачи интеграций</caption>
+            <caption className="sr-only">{t('int.zadachiIntegratsiy')}</caption>
             <thead className="text-left text-text-secondary border-b border-border-light">
               <tr>
-                <th scope="col" className="px-4 py-3">Задача</th>
-                <th scope="col" className="px-4 py-3">Статус</th>
-                <th scope="col" className="px-4 py-3">Попытки</th>
-                <th scope="col" className="px-4 py-3">Ошибка</th>
+                <th scope="col" className="px-4 py-3">{t('int.zadacha')}</th>
+                <th scope="col" className="px-4 py-3">{t('int.status')}</th>
+                <th scope="col" className="px-4 py-3">{t('int.popytki')}</th>
+                <th scope="col" className="px-4 py-3">{t('int.oshibka')}</th>
                 <th scope="col" className="px-4 py-3" />
               </tr>
             </thead>
@@ -186,17 +191,21 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
               {jobs.map((j) => (
                 <tr key={j.id} className="align-top">
                   <td className="px-4 py-3">
-                    <span className="font-semibold">{JOB_LABELS[j.type as JobType] ?? j.type}</span>
+                    <span className="font-semibold">{isMessageKey(`job.${j.type}`) ? t(`job.${j.type}` as MessageKey) : j.type}</span>
                     <br />
                     <Link href={entityHref(j)} className="text-brand-ink hover:underline text-xs">
-                      Открыть {j.entityType === 'Booking' ? 'заказ' : 'тур'}
+                      {t(j.entityType === 'Booking' ? 'int.openBooking' : 'int.openTour')}
                     </Link>
-                    <span className="block text-xs text-text-secondary">создана {formatDateTime(j.createdAt)}</span>
+                    <span className="block text-xs text-text-secondary">{t('tr.created', { d: fmt.dateTime(j.createdAt) })}</span>
                   </td>
                   <td className="px-4 py-3">
-                    <Badge className={STATUS_STYLES[j.status]}>{jobStatusText(j)}</Badge>
+                    <Badge className={STATUS_STYLES[j.status]}>
+                      {j.status === 'COMPLETED' && j.providerRef?.startsWith('skipped:')
+                        ? t(j.providerRef.includes('cancelled') ? 'int.skippedCancelled' : j.providerRef.includes('rescheduled') ? 'int.skippedMoved' : 'int.skipped')
+                        : t(`jobStatus.${j.status}`)}
+                    </Badge>
                     {j.status === 'PENDING' && j.attempts > 0 && (
-                      <span className="block text-xs text-text-secondary mt-1">повтор {formatDateTime(j.nextAttemptAt)}</span>
+                      <span className="block text-xs text-text-secondary mt-1">{t('int.retryAt', { d: fmt.dateTime(j.nextAttemptAt) })}</span>
                     )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
@@ -210,7 +219,7 @@ export default async function IntegrationsPage(props: { searchParams: Promise<{ 
                       <ActionForm action={retryJobAction}>
                         <input type="hidden" name="jobId" value={j.id} />
                         <SubmitButton variant="secondary" pendingLabel="…">
-                          Повторить
+                          {t('int.povtorit')}
                         </SubmitButton>
                       </ActionForm>
                     )}

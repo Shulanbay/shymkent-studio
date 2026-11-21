@@ -86,7 +86,8 @@ test('phone: date ribbon and time sheet, Escape, focus return, errors, one reque
   const calendar = page.getByRole('dialog', { name: 'Выберите дату' });
   await expect(calendar.locator(`[data-calendar-date="${date}"]`)).toHaveAttribute('aria-pressed', 'true');
   const disabledPast = calendar.locator('[data-calendar-date]:disabled');
-  if (Number(todayInStudio().slice(8)) > 1) expect(await disabledPast.count()).toBeGreaterThan(0);
+  // Past days are visible only when the chosen date is in the current month (the calendar opens on that month).
+  if (date.slice(0, 7) === todayInStudio().slice(0, 7) && Number(todayInStudio().slice(8)) > 1) expect(await disabledPast.count()).toBeGreaterThan(0);
   await calendar.getByRole('button', { name: 'Закрыть' }).click();
   await expect(calendar).toBeHidden();
 

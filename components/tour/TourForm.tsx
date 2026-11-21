@@ -2,6 +2,7 @@
 
 import { LocaleLink } from '@/components/LocaleLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { attributionPayload, newEventId, track } from '@/lib/analytics/client';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { formatLongDate } from '@/lib/contacts';
@@ -85,6 +86,9 @@ export function TourForm() {
     if (!valid || submitting) return;
     setSubmitting(true);
     setError(null);
+    track('form_submit', { form_name: 'tour' }, { once: idempotencyKey.current });
+    // The same id goes to the server for Conversions API de-duplication.
+    const leadEventId = newEventId();
     try {
       const res = await fetch('/api/tours', {
         method: 'POST',
@@ -99,10 +103,15 @@ export function TourForm() {
           locale: language,
           idempotencyKey: idempotencyKey.current,
           website: honeypot,
+          attribution: attributionPayload(leadEventId),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { requestNumber?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { requestNumber?: string; message?: string; duplicate?: boolean };
       if (res.ok && data.requestNumber) {
+        // Only after the server has saved the request.
+        if (!data.duplicate) {
+          track('generate_lead', { form_name: 'tour', booking_id: data.requestNumber }, { eventId: leadEventId, once: data.requestNumber, scope: 'session' });
+        }
         setResult({ number: data.requestNumber });
         return;
       }
@@ -179,7 +188,12 @@ export function TourForm() {
         </div>
       </dl>
 
-      <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        onChange={() => track('form_start', { form_name: 'tour' }, { once: 'tour', scope: 'session' })}
+        className="space-y-6"
+        noValidate
+      >
         <div>
           <label htmlFor="tour-date" className="block font-semibold text-text-primary mb-2">
             {t('tourPage.date')}

@@ -32,7 +32,7 @@ export async function processQueueAction(_prev: ActionState): Promise<ActionStat
     const result = await processOutbox(prisma, { limit: 50 });
     await logActivity(prisma, { userId: actor.id, entityType: 'IntegrationJob', action: 'integration.process', metadata: { ...result } });
     revalidatePath('/admin/integrations');
-    return { ok: true, message: `Обработано: ${result.claimed}, успешно: ${result.completed}, повтор позже: ${result.retrying}, ошибок: ${result.failed}` };
+    return { ok: true, messageKey: 'msg.processed', vars: { c: result.claimed, ok: result.completed, r: result.retrying, f: result.failed } };
   } catch (error) {
     return actionError(error);
   }

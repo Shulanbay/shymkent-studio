@@ -8,7 +8,7 @@ const ITEMS = [1, 2, 3, 4, 5, 6] as const;
 export function BenefitsSection() {
   const { t } = useLanguage();
   return (
-    <section className="bg-white py-20 md:py-28" aria-labelledby="benefits-title">
+    <section data-analytics-section="benefits" className="bg-white py-20 md:py-28" aria-labelledby="benefits-title">
       <div className="container-max">
         <div className="mb-12 text-center md:mb-14">
           <h2 id="benefits-title" className="mb-4 text-text-primary">

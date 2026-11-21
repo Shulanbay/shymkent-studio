@@ -1,7 +1,5 @@
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { Badge, Field, inputClass } from '@/components/admin/ui';
-import { formatDateTime, formatMoney } from '@/lib/admin/format';
-import { PAYMENT_ENTRY_STATUS_LABELS, PAYMENT_KIND_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/admin/labels';
 import { PAYMENT_METHODS } from '@/lib/admin/payments';
 import {
   cardCheckAction,
@@ -13,6 +11,8 @@ import {
   reverseAction,
   settlePaymentAction,
 } from '@/app/admin/(panel)/payments/actions';
+import { labelOf } from '@/lib/admin-i18n/labels';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
 
 interface Entry {
   id: string;
@@ -58,7 +58,8 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 /** Payments ledger of one booking: balance, history, and the actions the role allows. */
-export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayUrl }: Props) {
+export async function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayUrl }: Props) {
+  const { t, f: fmt } = await getAdminI18n();
   // One key per rendered form: a double submit is recorded once (see lib/admin/payments.ts).
   // After a successful save the page re-renders with fresh keys.
   const paymentKey = crypto.randomUUID();
@@ -70,7 +71,7 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
   const cancelled = booking.status === 'CANCELLED';
   const methodOptions = PAYMENT_METHODS.map((m) => (
     <option key={m} value={m}>
-      {PAYMENT_METHOD_LABELS[m]}
+      {labelOf(t, 'paymentMethod', m)}
     </option>
   ));
 
@@ -78,75 +79,75 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
     <div className="space-y-4">
       <dl className="grid grid-cols-3 gap-2 text-sm">
         <div>
-          <dt className="text-text-secondary text-xs">Стоимость</dt>
-          <dd className="font-bold">{formatMoney(booking.totalAmount)}</dd>
+          <dt className="text-text-secondary text-xs">{t('pb.stoimost')}</dt>
+          <dd className="font-bold">{fmt.money(booking.totalAmount)}</dd>
         </div>
         <div>
-          <dt className="text-text-secondary text-xs">Оплачено</dt>
-          <dd className="font-bold text-green-700">{formatMoney(booking.paidAmount)}</dd>
+          <dt className="text-text-secondary text-xs">{t('pb.oplacheno')}</dt>
+          <dd className="font-bold text-green-700">{fmt.money(booking.paidAmount)}</dd>
         </div>
         <div>
-          <dt className="text-text-secondary text-xs">Остаток</dt>
+          <dt className="text-text-secondary text-xs">{t('pb.ostatok')}</dt>
           {/* A cancelled booking owes nothing; money still held is shown as "to refund" in the status line. */}
-          <dd className={`font-bold ${balance > 0 && !cancelled ? 'text-red-700' : ''}`}>{cancelled ? '—' : formatMoney(Math.max(0, balance))}</dd>
+          <dd className={`font-bold ${balance > 0 && !cancelled ? 'text-red-700' : ''}`}>{cancelled ? '—' : fmt.money(Math.max(0, balance))}</dd>
         </div>
       </dl>
       <p className="text-sm">
-        Статус оплаты: <strong>{PAYMENT_STATUS_LABELS[booking.paymentStatus]}</strong>
-        {booking.refundAmount != null && cancelled && ` · возврат по правилам: ${formatMoney(booking.refundAmount)}`}
+        {t('pb.statusLine')} <strong>{labelOf(t, 'paymentStatus', booking.paymentStatus)}</strong>
+        {booking.refundAmount != null && cancelled && ` · ${t('pb.refundByRules', { v: fmt.money(booking.refundAmount) })}`}
       </p>
 
       {payments.length === 0 ? (
-        <p className="text-sm text-text-secondary">Платежей пока нет.</p>
+        <p className="text-sm text-text-secondary">{t('pb.platezheyPokaNet')}</p>
       ) : (
-        <ul className="divide-y divide-border-light text-sm" aria-label="История платежей">
+        <ul className="divide-y divide-border-light text-sm" aria-label={t('pb.istoriyaPlatezhey')}>
           {payments.map((p) => (
             <li key={p.id} className="py-2">
               <div className="flex flex-wrap justify-between gap-2">
                 <span>
-                  <strong>{PAYMENT_KIND_LABELS[p.kind]}</strong> · {PAYMENT_METHOD_LABELS[p.method]}{' '}
-                  <Badge className={STATUS_STYLE[p.status]}>{PAYMENT_ENTRY_STATUS_LABELS[p.status]}</Badge>
-                  {p.reversedBy && <Badge className="bg-gray-200 text-gray-700 ml-1">сторнирован</Badge>}
+                  <strong>{labelOf(t, 'paymentKind', p.kind)}</strong> · {labelOf(t, 'paymentMethod', p.method)}{' '}
+                  <Badge className={STATUS_STYLE[p.status]}>{labelOf(t, 'entryStatus', p.status)}</Badge>
+                  {p.reversedBy && <Badge className="bg-gray-200 text-gray-700 ml-1">{t('pb.stornirovan')}</Badge>}
                 </span>
                 <span className={`font-semibold whitespace-nowrap ${p.signedAmount < 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {p.signedAmount < 0 ? '−' : '+'}
-                  {formatMoney(p.amount)}
+                  {fmt.money(p.amount)}
                 </span>
               </div>
               <p className="text-xs text-text-secondary">
-                {formatDateTime(p.paidAt ?? p.createdAt)} · {p.recordedBy?.name ?? 'система'}
+                {fmt.dateTime(p.paidAt ?? p.createdAt)} · {p.recordedBy?.name ?? t('pb.sistema')}
                 {p.reference && ` · №${p.reference}`}
                 {p.note && ` · ${p.note}`}
               </p>
               {p.proofUrl && (
                 <a href={p.proofUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-brand-ink hover:underline">
-                  Подтверждение ↗
+                  {t('pb.podtverzhdenie')}
                 </a>
               )}
               {p.status === 'PENDING' && p.method === 'CARD' && (
-                <p className="text-xs text-text-secondary mt-1">Клиент открыл оплату картой; статус подтверждает банк.</p>
+                <p className="text-xs text-text-secondary mt-1">{t('pb.klientOtkrylOplatu')}</p>
               )}
               {p.status === 'PENDING' && p.method !== 'CARD' && can.record && (
                 <ActionForm action={settlePaymentAction} className="flex flex-wrap gap-2 mt-2">
                   <input type="hidden" name="paymentId" value={p.id} />
                   <button type="submit" name="outcome" value="PAID" className="px-3 py-1 rounded-lg text-xs font-semibold bg-green-600 text-white">
-                    Деньги получены
+                    {t('pb.dengiPolucheny')}
                   </button>
                   <button type="submit" name="outcome" value="FAILED" className="px-3 py-1 rounded-lg text-xs font-semibold border border-border-light">
-                    Не прошёл
+                    {t('pb.neProshel')}
                   </button>
                 </ActionForm>
               )}
               {p.status === 'PAID' && p.kind !== 'REVERSAL' && p.method !== 'CARD' && !p.reversedBy && can.adjust && (
                 <details className="mt-1">
-                  <summary className="text-xs text-text-secondary cursor-pointer">Сторнировать (ошибочная операция)</summary>
+                  <summary className="text-xs text-text-secondary cursor-pointer">{t('pb.stornirovatOshibochnayaOpera')}</summary>
                   <ActionForm action={reverseAction} className="flex flex-wrap gap-2 mt-2 items-end">
                     <input type="hidden" name="paymentId" value={p.id} />
                     <label className="flex-1 min-w-[10rem] text-xs">
-                      Причина
+                      {t('pb.prichina')}
                       <input name="reason" required minLength={5} maxLength={1000} className={inputClass} />
                     </label>
-                    <SubmitButton variant="danger" confirm="Сторнировать операцию? Будет создана компенсирующая запись в журнале, удалить её нельзя.">Сторно</SubmitButton>
+                    <SubmitButton variant="danger" confirm={t('pb.stornirovatOperatsiyuBudet')}>{t('pb.storno')}</SubmitButton>
                   </ActionForm>
                 </details>
               )}
@@ -158,40 +159,40 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
       {can.record && !cancelled && balance > 0 && (
         <details className="border-t border-border-light pt-3" open>
           {/* Stays open after saving, so the confirmation message remains visible. */}
-          <summary className="font-semibold text-sm cursor-pointer">Добавить оплату</summary>
+          <summary className="font-semibold text-sm cursor-pointer">{t('pb.dobavitOplatu')}</summary>
           <ActionForm action={recordPaymentAction} resetOnSuccess className="grid grid-cols-2 gap-2 mt-3">
             <input type="hidden" name="bookingId" value={booking.id} />
             <input type="hidden" name="requestKey" value={paymentKey} />
-            <Field id="pay-amount" label="Сумма, ₸">
+            <Field id="pay-amount" label={t('pb.summa')}>
               <input id="pay-amount" name="amount" type="number" min={1} max={balance} step={1} required defaultValue={balance} className={inputClass} />
             </Field>
-            <Field id="pay-method" label="Способ">
+            <Field id="pay-method" label={t('pb.sposob')}>
               <select id="pay-method" name="method" defaultValue="KASPI" className={inputClass}>
                 {methodOptions}
               </select>
             </Field>
-            <Field id="pay-status" label="Статус">
+            <Field id="pay-status" label={t('pb.status')}>
               <select id="pay-status" name="status" defaultValue="PAID" className={inputClass}>
-                <option value="PAID">Деньги получены</option>
-                <option value="PENDING">Ожидаем оплату</option>
+                <option value="PAID">{t('pb.dengiPolucheny')}</option>
+                <option value="PENDING">{t('pb.ozhidaemOplatu')}</option>
               </select>
             </Field>
-            <Field id="pay-date" label="Дата оплаты">
+            <Field id="pay-date" label={t('pb.dataOplaty')}>
               <input id="pay-date" name="paidAt" type="datetime-local" className={inputClass} />
             </Field>
-            <Field id="pay-ref" label="Номер операции / чека">
+            <Field id="pay-ref" label={t('pb.nomerOperatsiiCheka')}>
               <input id="pay-ref" name="reference" maxLength={200} className={inputClass} />
             </Field>
-            <Field id="pay-proof" label="Ссылка на подтверждение">
+            <Field id="pay-proof" label={t('pb.ssylkaNaPodtverzhdenie')}>
               <input id="pay-proof" name="proofUrl" type="url" maxLength={1000} placeholder="https://…" className={inputClass} />
             </Field>
             <div className="col-span-2">
-              <Field id="pay-note" label="Комментарий">
+              <Field id="pay-note" label={t('pb.kommentariy')}>
                 <input id="pay-note" name="note" maxLength={1000} className={inputClass} />
               </Field>
             </div>
             <div className="col-span-2">
-              <SubmitButton>Провести</SubmitButton>
+              <SubmitButton>{t('pb.provesti')}</SubmitButton>
             </div>
           </ActionForm>
         </details>
@@ -199,11 +200,11 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
 
       {can.adjust && booking.paidAmount > 0 && (
         <details className="border-t border-border-light pt-3">
-          <summary className="font-semibold text-sm cursor-pointer">Возврат клиенту</summary>
+          <summary className="font-semibold text-sm cursor-pointer">{t('pb.vozvratKlientu')}</summary>
           <ActionForm action={refundAction} resetOnSuccess className="grid grid-cols-2 gap-2 mt-3">
             <input type="hidden" name="bookingId" value={booking.id} />
             <input type="hidden" name="requestKey" value={refundKey} />
-            <Field id="ref-amount" label={`Сумма, ₸ (не больше ${booking.paidAmount})`}>
+            <Field id="ref-amount" label={t('pb.refundAmount', { n: fmt.number(booking.paidAmount) })}>
               <input
                 id="ref-amount"
                 name="amount"
@@ -216,19 +217,19 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
                 className={inputClass}
               />
             </Field>
-            <Field id="ref-method" label="Способ">
+            <Field id="ref-method" label={t('pb.sposob')}>
               <select id="ref-method" name="method" defaultValue="KASPI" className={inputClass}>
                 {methodOptions}
               </select>
             </Field>
-            <Field id="ref-ref" label="Номер операции">
+            <Field id="ref-ref" label={t('pb.nomerOperatsii')}>
               <input id="ref-ref" name="reference" maxLength={200} className={inputClass} />
             </Field>
-            <Field id="ref-note" label="Причина *">
+            <Field id="ref-note" label={t('pb.prichina2')}>
               <input id="ref-note" name="note" required minLength={3} maxLength={1000} className={inputClass} />
             </Field>
             <div className="col-span-2">
-              <SubmitButton variant="danger" confirm="Провести возврат? Операция попадёт в финансовый журнал; исправить её можно только сторно.">Провести возврат</SubmitButton>
+              <SubmitButton variant="danger" confirm={t('pb.provestiVozvratOperatsiya')}>{t('pb.provestiVozvrat')}</SubmitButton>
             </div>
           </ActionForm>
         </details>
@@ -236,22 +237,22 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
 
       {can.adjust && cardPayUrl && refundableCard.length > 0 && booking.paidAmount > 0 && (
         <details className="border-t border-border-light pt-3">
-          <summary className="font-semibold text-sm cursor-pointer">Вернуть на карту (Halyk ePay)</summary>
+          <summary className="font-semibold text-sm cursor-pointer">{t('pb.vernutNaKartu')}</summary>
           <ActionForm action={cardRefundAction} resetOnSuccess className="grid grid-cols-2 gap-2 mt-3">
             <input type="hidden" name="requestKey" value={cardRefundKey} />
             <div className="col-span-2">
-              <Field id="card-ref-payment" label="Оплата картой">
+              <Field id="card-ref-payment" label={t('pb.oplataKartoy')}>
                 <select id="card-ref-payment" name="paymentId" className={inputClass}>
                   {refundableCard.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {formatDateTime(p.paidAt ?? p.createdAt)} · {formatMoney(p.amount)}
+                      {fmt.dateTime(p.paidAt ?? p.createdAt)} · {fmt.money(p.amount)}
                       {p.note?.includes('••••') ? ` · ${p.note.slice(p.note.indexOf('••••'))}` : ''}
                     </option>
                   ))}
                 </select>
               </Field>
             </div>
-            <Field id="card-ref-amount" label="Сумма, ₸ (от 10)">
+            <Field id="card-ref-amount" label={t('pb.summaOt10')}>
               <input
                 id="card-ref-amount"
                 name="amount"
@@ -264,12 +265,12 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
                 className={inputClass}
               />
             </Field>
-            <Field id="card-ref-note" label="Причина *">
+            <Field id="card-ref-note" label={t('pb.prichina2')}>
               <input id="card-ref-note" name="note" required minLength={3} maxLength={1000} className={inputClass} />
             </Field>
             <div className="col-span-2">
-              <SubmitButton variant="danger" confirm="Вернуть деньги на карту клиента через Halyk ePay? Банк проведёт возврат, отменить его нельзя.">
-                Вернуть на карту
+              <SubmitButton variant="danger" confirm={t('pb.vernutDengiNa')}>
+                {t('pb.vernutNaKartu2')}
               </SubmitButton>
             </div>
           </ActionForm>
@@ -278,27 +279,27 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
 
       {can.record && cardPayUrl && (cardPending || (!cancelled && balance > 0)) && (
         <div className="border-t border-border-light pt-3 space-y-2">
-          <p className="font-semibold text-sm">Оплата картой онлайн (Halyk ePay)</p>
+          <p className="font-semibold text-sm">{t('pb.oplataKartoyOnlayn')}</p>
           {!cancelled && balance > 0 && (
             <>
               <label htmlFor="card-link" className="sr-only">
-                Ссылка на оплату картой
+                {t('pb.ssylkaNaOplatu')}
               </label>
               <input id="card-link" readOnly value={cardPayUrl} className={`${inputClass} text-xs`} />
               <ActionForm action={cardLinkAction} className="space-y-2">
                 <input type="hidden" name="bookingId" value={booking.id} />
                 <label className="flex items-center gap-2 text-xs">
                   <input type="checkbox" name="notify" defaultChecked={hasClientEmail} disabled={!hasClientEmail} />
-                  {hasClientEmail ? 'Отправить клиенту письмо со ссылкой' : 'У клиента нет email — скопируйте ссылку и отправьте в WhatsApp'}
+                  {hasClientEmail ? t('pb.otpravitKlientuPismo') : t('pb.uKlientaNet')}
                 </label>
-                <SubmitButton>Сохранить ссылку на оплату картой</SubmitButton>
+                <SubmitButton>{t('pb.sohranitSsylkuNa')}</SubmitButton>
               </ActionForm>
             </>
           )}
           <ActionForm action={cardCheckAction}>
             <input type="hidden" name="bookingId" value={booking.id} />
-            <SubmitButton variant="secondary" pendingLabel="Проверяем…">
-              Проверить оплату в банке
+            <SubmitButton variant="secondary" pendingLabel={t('pb.proveryaem')}>
+              {t('pb.proveritOplatuV')}
             </SubmitButton>
           </ActionForm>
         </div>
@@ -306,10 +307,10 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
 
       {can.record && !cancelled && (
         <details className="border-t border-border-light pt-3" open={balance > 0}>
-          <summary className="font-semibold text-sm cursor-pointer">Ссылка на оплату (Kaspi)</summary>
+          <summary className="font-semibold text-sm cursor-pointer">{t('pb.ssylkaNaOplatu2')}</summary>
           {booking.paymentLinkUrl && (
             <p className="text-xs mt-2 break-all">
-              Текущая:{' '}
+              {t('pb.current')}{' '}
               <a href={booking.paymentLinkUrl} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">
                 {booking.paymentLinkUrl}
               </a>
@@ -318,14 +319,14 @@ export function PaymentsBlock({ booking, payments, can, hasClientEmail, cardPayU
           <ActionForm action={paymentLinkAction} className="space-y-2 mt-2">
             <input type="hidden" name="bookingId" value={booking.id} />
             <label htmlFor="link-url" className="sr-only">
-              Ссылка на оплату
+              {t('pb.ssylkaNaOplatu3')}
             </label>
             <input id="link-url" name="url" type="url" required maxLength={1000} placeholder="https://kaspi.kz/pay/…" defaultValue={booking.paymentLinkUrl ?? ''} className={inputClass} />
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" name="notify" defaultChecked={hasClientEmail} disabled={!hasClientEmail} />
-              {hasClientEmail ? 'Отправить клиенту письмо со ссылкой' : 'У клиента нет email — отправьте ссылку в WhatsApp'}
+              {hasClientEmail ? t('pb.otpravitKlientuPismo') : t('pb.uKlientaNet2')}
             </label>
-            <SubmitButton variant="secondary">Сохранить ссылку</SubmitButton>
+            <SubmitButton variant="secondary">{t('pb.sohranitSsylku')}</SubmitButton>
           </ActionForm>
         </details>
       )}

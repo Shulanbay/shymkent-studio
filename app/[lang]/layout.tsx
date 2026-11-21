@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import '../globals.css';
 import { onest } from '../fonts';
 import { SiteShell } from '@/components/site/SiteShell';
+import { consentBootstrapScript } from '@/lib/analytics/consent';
 import { LOCALES, isLocale, localeOf } from '@/lib/i18n';
 import { SITE_NAME } from '@/lib/page-titles';
 import { pageMetadata, publicSiteUrl } from '@/lib/seo';
@@ -50,6 +51,8 @@ export default async function SiteLayout(props: { children: React.ReactNode; par
   return (
     <html lang={locale} className={onest.variable}>
       <body className="antialiased">
+        {/* Consent Mode v2 defaults: must run before any Google tag (they load only from the analytics layer). */}
+        <script dangerouslySetInnerHTML={{ __html: consentBootstrapScript() }} />
         <SiteShell locale={locale}>{props.children}</SiteShell>
       </body>
     </html>

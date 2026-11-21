@@ -7,7 +7,7 @@ const STEPS = [1, 2, 3, 4] as const;
 export function ProcessSection() {
   const { t } = useLanguage();
   return (
-    <section id="how-it-works" className="py-20 md:py-32 bg-white" aria-labelledby="process-title">
+    <section data-analytics-section="process" id="how-it-works" className="py-20 md:py-32 bg-white" aria-labelledby="process-title">
       <div className="container-max">
         <div className="text-center mb-12 md:mb-16">
           <h2 id="process-title" className="mb-4 text-text-primary">

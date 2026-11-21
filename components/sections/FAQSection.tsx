@@ -52,7 +52,7 @@ export function FAQSection() {
   };
 
   return (
-    <section className="py-20 md:py-32 bg-white" aria-labelledby={`${baseId}-title`}>
+    <section data-analytics-section="faq" className="py-20 md:py-32 bg-white" aria-labelledby={`${baseId}-title`}>
       <JsonLd data={faqJsonLd} />
       <div className="container-max">
         <div className="text-center mb-12 md:mb-16">

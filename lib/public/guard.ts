@@ -15,6 +15,7 @@ export const PUBLIC_LIMITS = {
   payment: { limit: 20, windowSeconds: 10 * 60 },
   tour: { limit: 5, windowSeconds: 10 * 60 },
   availability: { limit: 60, windowSeconds: 60 },
+  analytics: { limit: 120, windowSeconds: 60 },
 } as const;
 
 export function publicError(code: PublicErrorCode, lang: PublicLang, extra?: Record<string, unknown>) {

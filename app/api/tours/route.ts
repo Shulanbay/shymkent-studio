@@ -7,6 +7,8 @@ import { guardPublicPost, publicError } from '@/lib/public/guard';
 import { publicTourSchema } from '@/lib/public/schemas';
 import { createPublicTour } from '@/lib/tours/public';
 import { log, requestIdOf } from '@/lib/log';
+import { attributionPayloadSchema } from '@/lib/analytics/attribution';
+import { recordRequestAttribution } from '@/lib/analytics/server/attribution-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +26,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await createPublicTour(prisma, parsed.data);
-    scheduleOutboxProcessing(result.jobIds);
+    // Attribution and server-side conversions are saved after the request itself and can never fail it.
+    const conversionJobs = result.created
+      ? await recordRequestAttribution(prisma, { tourRequestId: result.tour.id }, attributionPayloadSchema.parse(body.attribution))
+      : [];
+    scheduleOutboxProcessing([...result.jobIds, ...conversionJobs]);
     return NextResponse.json(
       { ok: true, requestNumber: result.requestNumber, duplicate: !result.created },
       { status: result.created ? 201 : 200, headers: { 'Cache-Control': 'no-store' } },

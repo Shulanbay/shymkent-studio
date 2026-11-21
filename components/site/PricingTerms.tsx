@@ -10,7 +10,7 @@ export function PricingTerms() {
   const { language, t } = useLanguage();
   const policy = policyTexts(useCancellationPolicy(), language);
   return (
-    <section className="pb-16 md:pb-24 bg-white" aria-labelledby="pricing-terms">
+    <section data-analytics-section="pricing_terms" className="pb-16 md:pb-24 bg-white" aria-labelledby="pricing-terms">
       <div className="container-max">
         <div className="mb-8 md:mb-12">
           <h2 className="text-2xl md:text-3xl font-bold text-text-primary mb-6">{t('pricingPage.flowTitle')}</h2>

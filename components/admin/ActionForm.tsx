@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { ActionState } from '@/lib/admin/action-state';
+import { useAdminI18n } from './i18n/AdminI18nProvider';
 import { FormPendingContext, useFormPending, useKeepAction } from './useKeepAction';
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
@@ -9,7 +10,7 @@ type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 export function SubmitButton({
   children,
   variant = 'primary',
-  pendingLabel = 'Сохранение…',
+  pendingLabel,
   confirm,
   name,
   value,
@@ -23,6 +24,7 @@ export function SubmitButton({
   value?: string;
 }) {
   const pending = useFormPending();
+  const { t } = useAdminI18n();
   const styles = {
     primary: 'bg-brand-gradient text-on-brand hover:bg-brand-gradient-hover',
     secondary: 'border border-border-light bg-white hover:border-brand',
@@ -40,7 +42,7 @@ export function SubmitButton({
       aria-disabled={pending}
       className={`px-4 py-2 rounded-xl text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong disabled:opacity-60 ${styles}`}
     >
-      {pending ? pendingLabel : children}
+      {pending ? (pendingLabel ?? t('common.saving')) : children}
     </button>
   );
 }
@@ -61,6 +63,9 @@ export function ActionForm({
   resetOnSuccess?: boolean;
 }) {
   const { state, pending, formProps } = useKeepAction<ActionState>(action, {});
+  const { serverText } = useAdminI18n();
+  const error = serverText(state.error, state.errorKey, state.vars);
+  const message = state.ok ? serverText(state.message, state.messageKey, state.vars) : null;
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnSuccess && state.ok) formRef.current?.reset();
@@ -69,14 +74,14 @@ export function ActionForm({
     <form ref={formRef} {...formProps} className={className} aria-busy={pending}>
       <FormPendingContext.Provider value={pending}>
         {children}
-        {state.error && (
+        {error && (
           <p role="alert" className="mt-3 text-sm text-red-700">
-            {state.error}
+            {error}
           </p>
         )}
-        {state.ok && state.message && (
+        {message && (
           <p role="status" className="mt-3 text-sm text-green-700">
-            {state.message}
+            {message}
           </p>
         )}
       </FormPendingContext.Provider>

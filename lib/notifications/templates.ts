@@ -391,3 +391,28 @@ export function loginLinkEmail(d: { name: string; url: string; ttlMinutes: numbe
   ].join('\n');
   return { subject, html, text };
 }
+
+// ─── Staff invitation ─────────────────────────────────────────────────────────
+
+/** Invitation to the CRM. It carries no token: the person signs in with a one-time link requested on the login page. */
+export function staffInviteEmail(d: { name: string; loginUrl: string; roleLabel: string }): RenderedEmail {
+  const url = safeUrl(d.loginUrl) ?? '';
+  const subject = 'Доступ к CRM SHYMKENT STUDIO';
+  const html = layout(
+    `<h2>${escapeHtml(subject)}</h2>` +
+      `<p>${escapeHtml(`Здравствуйте, ${d.name}!`)}</p>` +
+      `<p>${escapeHtml(`Вам открыт доступ к CRM студии с ролью «${d.roleLabel}».`)}</p>` +
+      `<p>Откройте страницу входа, нажмите «Войти по ссылке на email» и укажите этот адрес — придёт одноразовая ссылка для входа. Пароль не нужен.</p>` +
+      `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="background:#FF7A1A;background-image:linear-gradient(135deg,#FF8A3D,#F56618);color:#171717;padding:12px 20px;border-radius:12px;text-decoration:none;font-weight:bold">Открыть страницу входа</a></p>` +
+      `<p style="color:#65605B;font-size:13px">Если вы не ждали этого письма, просто проигнорируйте его.</p>`,
+  );
+  const text = [
+    subject,
+    '',
+    `Здравствуйте, ${oneLine(d.name)}!`,
+    `Вам открыт доступ к CRM с ролью «${oneLine(d.roleLabel)}».`,
+    `Страница входа: ${url}`,
+    'Нажмите «Войти по ссылке на email» и укажите этот адрес — придёт одноразовая ссылка. Пароль не нужен.',
+  ].join('\n');
+  return { subject, html, text };
+}

@@ -4,6 +4,18 @@ const path = require('node:path');
 
 const siteUrl = process.env.AUTH_URL || process.env.NEXT_PUBLIC_SITE_URL || '';
 
+// Mirrors lib/analytics/config.ts → cspGroups (next.config.js cannot import TypeScript).
+function analyticsCspGroups(env = process.env) {
+  const has = (k) => Boolean(env[k] && env[k].trim());
+  return {
+    google: has('NEXT_PUBLIC_GTM_ID') || has('NEXT_PUBLIC_GA4_MEASUREMENT_ID') || has('NEXT_PUBLIC_GOOGLE_ADS_ID'),
+    meta: has('NEXT_PUBLIC_META_PIXEL_ID'),
+    tiktok: has('NEXT_PUBLIC_TIKTOK_PIXEL_ID'),
+    reddit: has('NEXT_PUBLIC_REDDIT_PIXEL_ID'),
+    x: has('NEXT_PUBLIC_X_PIXEL_ID'),
+  };
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -23,7 +35,7 @@ const nextConfig = {
   // Native Argon2 bindings must be loaded by Node at runtime, not bundled.
   serverExternalPackages: ['@node-rs/argon2'],
   async headers() {
-    const base = securityHeaders({ isProd: process.env.NODE_ENV === 'production', https: siteUrl.startsWith('https://') });
+    const base = securityHeaders({ isProd: process.env.NODE_ENV === 'production', https: siteUrl.startsWith('https://'), analytics: analyticsCspGroups() });
     return [
       { source: '/:path*', headers: base },
       // CRM and private APIs: never indexed, never cached by browsers or CDNs.
@@ -34,6 +46,7 @@ const nextConfig = {
       { source: '/api/cron/:path*', headers: privateHeaders },
       { source: '/api/bookings', headers: privateHeaders },
       { source: '/api/tours', headers: privateHeaders },
+      { source: '/api/analytics/:path*', headers: privateHeaders },
       { source: '/api/pay/:path*', headers: privateHeaders },
       { source: '/api/payments/:path*', headers: privateHeaders },
       { source: '/pay/:path*', headers: privateHeaders },

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { encodeMessage, keyForRussian } from '@/lib/admin-i18n';
 import { logActivity } from '@/lib/activity';
 import type { SessionUser } from '@/lib/auth/service';
 import { isUniqueViolation } from '@/lib/bookings/shared';
@@ -11,8 +12,16 @@ import { RuleError } from './errors';
 // reports refer to it.
 
 const slug = z.string().trim().regex(/^[a-z0-9-]{2,32}$/, 'Slug: 2–32 символа, латиница, цифры и дефис');
-const int = (min: number, max: number, label: string) =>
-  z.coerce.number({ message: `${label}: укажите число` }).int(`${label}: целое число`).min(min, `${label}: не меньше ${min}`).max(max, `${label}: не больше ${max}`);
+// Field names are Russian texts of the dictionary (rule.lbl*): messages carry them as keys, so the CRM shows them in any language.
+const int = (min: number, max: number, label: string) => {
+  const l = keyForRussian(label);
+  const name = l ? `@${l}` : label;
+  return z.coerce
+    .number({ message: encodeMessage('rule.numRequired', { label: name }) })
+    .int(encodeMessage('rule.numInteger', { label: name }))
+    .min(min, encodeMessage('rule.numMin', { label: name, min }))
+    .max(max, encodeMessage('rule.numMax', { label: name, max }));
+};
 
 export const roomSchema = z.object({
   slug,
@@ -153,7 +162,7 @@ export async function setArchived(db: PrismaClient, actor: SessionUser, kind: Ki
 /** Deletes only entities that were never used; otherwise asks to archive. */
 export async function deleteCatalogEntity(db: PrismaClient, actor: SessionUser, kind: Kind, id: string) {
   const used = await usage(db, kind, id);
-  if (used > 0) throw new RuleError(`Используется в ${used} заказах — удалить нельзя, можно только архивировать`);
+  if (used > 0) throw new RuleError('rule.usedNoDelete', { n: used });
   const entity = kind === 'room' ? await db.room.findUnique({ where: { id } }) : await db.service.findUnique({ where: { id } });
   if (!entity) throw new RuleError('Не найдено');
   if (kind === 'room') await db.room.delete({ where: { id } });

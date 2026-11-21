@@ -20,6 +20,8 @@ enum Role {
   MANAGER
   OPERATOR
   EDITOR
+  /// Read-only marketing analytics (KPI, attribution, aggregated bookings). No CRM data, settings or secrets.
+  ANALYST
 }
 
 enum Locale {
@@ -127,6 +129,8 @@ model User {
   role         Role      @default(OPERATOR)
   active       Boolean   @default(true)
   lastLoginAt  DateTime? @db.Timestamptz(3)
+  /// CRM interface language chosen by the user: ru | kk | en (null = default, Russian).
+  uiLocale     String?
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -320,6 +324,7 @@ model Booking {
 
   payments        Payment[]
   productionTasks ProductionTask[]
+  attribution     MarketingAttribution?
 
   @@index([roomId, startAt])
   @@index([status])
@@ -433,6 +438,7 @@ model TourRequest {
   consentAt             DateTime?  @db.Timestamptz(3)
   googleCalendarEventId String?
   lead                  Lead?
+  attribution           MarketingAttribution?
   createdAt             DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime   @updatedAt @db.Timestamptz(3)
 
@@ -507,4 +513,123 @@ model RateLimit {
   resetAt DateTime @db.Timestamptz(3)
 
   @@index([resetAt])
+}
+
+// ─── Marketing analytics ──────────────────────────────────────────────────────
+// First-party, consent-based. Identifiers are random ids generated in the
+// browser (no names, phones, emails or IPs). Only visitors who allowed the
+// "Analytics" cookie category are recorded.
+
+/// One visit (30 minutes of inactivity start a new one).
+model AnalyticsSession {
+  /// Random id generated in the browser.
+  id           String   @id
+  /// Random id kept in the visitor's browser (localStorage) while analytics consent lasts.
+  visitorId    String
+  isNewVisitor Boolean  @default(true)
+  startedAt    DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt   DateTime @default(now()) @db.Timestamptz(3)
+  /// Path only (no query string).
+  landingPath  String
+  referrerHost String?
+  /// google | meta | tiktok | reddit | x | yandex | … | direct | other
+  platform     String
+  /// paid | organic_search | organic_social | referral | email | direct
+  channel      String
+  source       String?
+  medium       String?
+  campaign     String?
+  content      String?
+  term         String?
+  /// Which click id was present (gclid, fbclid, ttclid, rdt_cid, twclid …) — not the value.
+  clickIdType  String?
+  locale       String?
+  /// mobile | tablet | desktop
+  device       String?
+  pageViews    Int      @default(0)
+
+  events AnalyticsEvent[]
+
+  @@index([startedAt])
+  @@index([visitorId])
+  @@index([platform, campaign])
+}
+
+model AnalyticsEvent {
+  id        String           @id @default(cuid())
+  sessionId String
+  session   AnalyticsSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// Internal event name (lib/analytics/events.ts).
+  name      String
+  path      String
+  /// Allow-listed parameters only (service_id, package_id, button_name, value …).
+  params    Json?
+  /// Whole tenge, when the event has a value.
+  value     Int?
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt, name])
+  @@index([sessionId])
+}
+
+/// Where a booking request or tour request came from (first and last touch).
+/// Saved after the request itself, so analytics can never break a booking.
+model MarketingAttribution {
+  id               String       @id @default(cuid())
+  bookingId        String?      @unique
+  booking          Booking?     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tourRequestId    String?      @unique
+  tourRequest      TourRequest? @relation(fields: [tourRequestId], references: [id], onDelete: Cascade)
+  visitorId        String?
+  sessionId        String?
+  // Last touch (the visit that converted), flattened for reports.
+  platform         String
+  channel          String
+  source           String?
+  medium           String?
+  campaign         String?
+  content          String?
+  term             String?
+  landingPath      String?
+  referrerHost     String?
+  // First touch (first known visit of this browser), when analytics consent allowed keeping it.
+  firstPlatform    String?
+  firstChannel     String?
+  firstSource      String?
+  firstMedium      String?
+  firstCampaign    String?
+  firstLandingPath String?
+  firstTouchAt     DateTime?    @db.Timestamptz(3)
+  /// Ad click ids (gclid, gbraid, wbraid, fbclid, ttclid, rdt_cid, twclid) — only with advertising consent.
+  clickIds         Json?
+  /// Browser ids used to match server-side conversions (_ga client id, _fbp, _fbc, _ttp) — only with consent.
+  browserIds       Json?
+  consentAnalytics Boolean      @default(false)
+  consentAds       Boolean      @default(false)
+  /// event_id of the browser conversion event, reused server-side for de-duplication.
+  eventId          String?
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([platform, campaign])
+}
+
+/// Advertising spend entered by the owner (or imported later). Real numbers only.
+model AdSpend {
+  id          String   @id @default(cuid())
+  /// google | meta | tiktok | reddit | x | other
+  platform    String
+  campaign    String?
+  /// First and last day (studio time, YYYY-MM-DD) the amount covers.
+  dateFrom    String
+  dateTo      String
+  /// Whole tenge.
+  amount      Int
+  clicks      Int?
+  impressions Int?
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([platform, dateFrom])
 }

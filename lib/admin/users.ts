@@ -24,6 +24,32 @@ export const createUserSchema = z.object({
   password: passwordSchema,
 });
 
+export const inviteUserSchema = z.object({
+  name: z.string().trim().min(1, 'Укажите имя').max(100),
+  email: z.string().trim().toLowerCase().pipe(z.email('Некорректный email')).pipe(z.string().max(254)),
+  role: z.enum(ROLES),
+});
+
+/**
+ * Adds a staff member without a password: they sign in with a one-time link
+ * sent to their email (existing email login). Nothing secret is created here.
+ */
+export async function inviteStaffUser(db: PrismaClient, actor: SessionUser, input: unknown) {
+  const data = inviteUserSchema.parse(input);
+  try {
+    return await db.$transaction(async (tx) => {
+      const user = await tx.user.create({ data: { name: data.name, email: data.email, role: data.role, passwordHash: null } });
+      await logActivity(tx, { userId: actor.id, entityType: 'User', entityId: user.id, action: 'user.invite', metadata: { role: data.role, signIn: 'email_link' } });
+      return user;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new UserRuleError('Сотрудник с таким email уже существует — измените его роль в списке выше');
+    }
+    throw error;
+  }
+}
+
 export const updateUserSchema = z.object({
   userId: z.string().min(1),
   role: z.enum(ROLES),

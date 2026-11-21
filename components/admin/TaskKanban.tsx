@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import type { ActionState } from '@/lib/admin/action-state';
+import { useAdminI18n } from '@/components/admin/i18n/AdminI18nProvider';
 
 export interface KanbanTask {
   id: string;
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export function TaskKanban({ columns, tasks: initial, move }: Props) {
+  const { t, serverText } = useAdminI18n();
   const [tasks, setTasks] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function TaskKanban({ columns, tasks: initial, move }: Props) {
     startTransition(async () => {
       const result = await move({ taskId, status });
       if (result.error) {
-        setError(result.error);
+        setError(serverText(result.error, result.errorKey, result.vars));
         setTasks((ts) => ts.map((t) => (t.id === taskId ? { ...t, status: previous.status } : t)));
       }
     });
@@ -95,14 +97,14 @@ export function TaskKanban({ columns, tasks: initial, move }: Props) {
                     <p className="text-xs text-text-secondary">
                       {task.booking} · {task.client}
                     </p>
-                    {task.due && <p className={`text-xs ${task.overdue ? 'text-red-700 font-semibold' : 'text-text-secondary'}`}>Срок: {task.due}</p>}
+                    {task.due && <p className={`text-xs ${task.overdue ? 'text-red-700 font-semibold' : 'text-text-secondary'}`}>{t('prd.dueAt', { d: task.due })}</p>}
                     <p className="text-xs text-text-secondary">
-                      {task.assignee ? `👤 ${task.assignee}` : 'Не назначен'}
+                      {task.assignee ? `👤 ${task.assignee}` : t('common.notAssigned')}
                       {task.comments > 0 && ` · 💬 ${task.comments}`}
                     </p>
                     {task.movable && (
                       <label className="block mt-2">
-                        <span className="sr-only">Статус задачи {task.title}</span>
+                        <span className="sr-only">{t('tk.statusOf', { title: task.title })}</span>
                         <select value={task.status} onChange={(e) => apply(task.id, e.target.value)} className="w-full text-xs border border-border-light rounded-lg px-2 py-1 bg-white">
                           {columns.map((c) => (
                             <option key={c.status} value={c.status}>

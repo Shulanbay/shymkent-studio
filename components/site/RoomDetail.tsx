@@ -16,7 +16,7 @@ export function RoomDetail({ slug, siteUrl }: { slug: string; siteUrl: string })
 
   return (
     <div>
-      <section className="py-12 md:py-24 bg-bg-light">
+      <section data-analytics-section="room_detail" data-analytics-view="service" data-analytics-id={room.slug} data-analytics-label={title} className="py-12 md:py-24 bg-bg-light">
         <div className="container-max">
           <JsonLd
             data={{

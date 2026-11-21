@@ -2,8 +2,7 @@ import Link from 'next/link';
 import type { BookingStatus, Prisma } from '@prisma/client';
 import { Badge, EmptyState, Field, PageHeader, cardClass, inputClass, linkButtonClass } from '@/components/admin/ui';
 import { layoutOverlaps } from '@/lib/admin/calendar-layout';
-import { formatDayLong, formatTime } from '@/lib/admin/format';
-import { BOOKING_STATUS_LABELS, BOOKING_STATUS_STYLES, TOUR_STATUS_LABELS } from '@/lib/admin/labels';
+import { BOOKING_STATUS_LABELS, BOOKING_STATUS_STYLES } from '@/lib/admin/labels';
 import { hoursForDate } from '@/lib/availability';
 import { hasPermission } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
@@ -11,8 +10,13 @@ import { prisma } from '@/lib/db';
 import { formatBookingNumber, formatTourNumber } from '@/lib/public/schemas';
 import { getWorkingHours } from '@/lib/settings';
 import { addDays, isValidDateString, startOfIsoWeek, studioDayRange, timeToMinutes, todayInStudio, utcToZoned } from '@/lib/time';
+import { labelOf } from '@/lib/admin-i18n/labels';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
 
-export const metadata = { title: 'Календарь' };
+export async function generateMetadata() {
+  const { t } = await getAdminI18n();
+  return { title: t('nav.calendar') };
+}
 
 type View = 'day' | 'week' | 'list';
 const PX_PER_MIN = 1.1;
@@ -39,6 +43,8 @@ interface CalendarItem {
 export default async function CalendarPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
   const searchParams = await props.searchParams;
   const user = await requirePermission('calendar:view');
+  const { t, f: fmt, locale } = await getAdminI18n();
+  const nameOf = (x: { nameRu: string; nameKk: string }) => (locale === 'kk' ? x.nameKk : x.nameRu);
   const canOpenBooking = hasPermission(user.role, 'bookings:view');
   const canSeeTours = hasPermission(user.role, 'tours:view');
 
@@ -65,7 +71,7 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
     prisma.booking.findMany({
       where: { startAt: { gte: from, lt: to }, ...statusWhere, ...(roomFilter ? { room: { slug: roomFilter } } : {}) },
       orderBy: { startAt: 'asc' },
-      include: { client: { select: { name: true } }, room: true, service: { select: { nameRu: true } } },
+      include: { client: { select: { name: true } }, room: true, service: { select: { nameRu: true, nameKk: true } } },
     }),
     canSeeTours && !roomFilter
       ? prisma.tourRequest.findMany({
@@ -93,24 +99,24 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
       kind: 'booking' as const,
       href: canOpenBooking ? `/admin/bookings/${b.id}` : null,
       title: `${formatBookingNumber(b.bookingNumber)} · ${b.client.name}`,
-      subtitle: b.service.nameRu,
+      subtitle: locale === 'kk' ? b.service.nameKk : b.service.nameRu,
       status: b.status,
-      statusLabel: BOOKING_STATUS_LABELS[b.status],
+      statusLabel: labelOf(t, 'bookingStatus', b.status),
       color: b.room.color,
       lane: b.room.slug,
       ...toItem(b.startAt, b.endAt),
     })),
-    ...tours.map((t) => ({
-      key: t.id,
+    ...tours.map((tour) => ({
+      key: tour.id,
       kind: 'tour' as const,
-      href: `/admin/tours/${t.id}`,
-      title: `Тур ${formatTourNumber(t.requestNumber)} · ${t.client.name}`,
-      subtitle: 'Бесплатный тур',
-      status: t.status,
-      statusLabel: TOUR_STATUS_LABELS[t.status],
+      href: `/admin/tours/${tour.id}`,
+      title: `${t('cal.tourTitle')} ${formatTourNumber(tour.requestNumber)} · ${tour.client.name}`,
+      subtitle: t('cal.besplatnyyTur'),
+      status: tour.status,
+      statusLabel: labelOf(t, 'tourStatus', tour.status),
       color: TOUR_COLOR,
       lane: 'tour',
-      ...toItem(t.scheduledAt, t.scheduledEnd),
+      ...toItem(tour.scheduledAt, tour.scheduledEnd),
     })),
   ].sort((a, b) => a.start.getTime() - b.start.getTime());
 
@@ -139,10 +145,10 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
   const lanes =
     view === 'day'
       ? [
-          ...rooms.filter((r) => !roomFilter || r.slug === roomFilter).map((r) => ({ key: r.slug, label: r.nameRu, color: r.color })),
-          ...(canSeeTours && !roomFilter ? [{ key: 'tour', label: 'Туры', color: TOUR_COLOR }] : []),
+          ...rooms.filter((r) => !roomFilter || r.slug === roomFilter).map((r) => ({ key: r.slug, label: nameOf(r), color: r.color })),
+          ...(canSeeTours && !roomFilter ? [{ key: 'tour', label: t('cal.tury'), color: TOUR_COLOR }] : []),
         ]
-      : days.map((d) => ({ key: d, label: formatDayLong(studioDayRange(d).start), color: '' }));
+      : days.map((d) => ({ key: d, label: fmt.dayLong(studioDayRange(d).start), color: '' }));
 
   const link = (overrides: Record<string, string>) => {
     const params = new URLSearchParams({ view, date, ...(roomFilter ? { room: roomFilter } : {}), status: statusFilter, ...overrides });
@@ -174,7 +180,7 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
     const content = (
       <>
         <span className="font-semibold block truncate">
-          {formatTime(item.start)}–{formatTime(item.end)} {item.title}
+          {fmt.time(item.start)}–{fmt.time(item.end)} {item.title}
         </span>
         <span className="block truncate text-text-secondary">
           {item.subtitle} · {item.statusLabel}
@@ -197,10 +203,10 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
 
   return (
     <div className="space-y-6 max-w-7xl">
-      <PageHeader title="Календарь" description="Время по Asia/Almaty. Цвет блока — комната; серым — туры." />
+      <PageHeader title={t('nav.calendar')} description={t('cal.vremyaPoAsia')} />
 
       <div className="flex flex-wrap items-end gap-3 justify-between">
-        <nav aria-label="Вид календаря" className="flex gap-1 bg-white border border-border-light rounded-xl p-1">
+        <nav aria-label={t('cal.vidKalendarya')} className="flex gap-1 bg-white border border-border-light rounded-xl p-1">
           {(['day', 'week', 'list'] as const).map((v) => (
             <Link
               key={v}
@@ -208,40 +214,40 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
               aria-current={view === v ? 'page' : undefined}
               className={`px-3 py-1.5 rounded-lg text-sm ${view === v ? 'bg-brand-gradient text-on-brand font-semibold' : 'hover:bg-bg-light'}`}
             >
-              {v === 'day' ? 'День' : v === 'week' ? 'Неделя' : 'Список'}
+              {v === 'day' ? t('cal.den') : v === 'week' ? t('cal.nedelya') : t('cal.spisok')}
             </Link>
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <Link href={link({ date: addDays(date, -step) })} className={linkButtonClass} aria-label="Назад">
+          <Link href={link({ date: addDays(date, -step) })} className={linkButtonClass} aria-label={t('cal.nazad')}>
             ←
           </Link>
           <Link href={link({ date: today })} className={linkButtonClass}>
-            Сегодня
+            {t('cal.segodnya')}
           </Link>
-          <Link href={link({ date: addDays(date, step) })} className={linkButtonClass} aria-label="Вперёд">
+          <Link href={link({ date: addDays(date, step) })} className={linkButtonClass} aria-label={t('cal.vpered')}>
             →
           </Link>
         </div>
         <form method="get" className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="view" value={view} />
-          <Field id="cal-date" label="Дата">
+          <Field id="cal-date" label={t('cal.data')}>
             <input id="cal-date" name="date" type="date" defaultValue={date} className={inputClass} />
           </Field>
-          <Field id="cal-room" label="Комната">
+          <Field id="cal-room" label={t('cal.komnata')}>
             <select id="cal-room" name="room" defaultValue={roomFilter} className={inputClass}>
-              <option value="">Все</option>
+              <option value="">{t('cal.vse')}</option>
               {rooms.map((r) => (
                 <option key={r.slug} value={r.slug}>
-                  {r.nameRu}
+                  {nameOf(r)}
                 </option>
               ))}
             </select>
           </Field>
-          <Field id="cal-status" label="Статус">
+          <Field id="cal-status" label={t('cal.status')}>
             <select id="cal-status" name="status" defaultValue={statusFilter} className={inputClass}>
-              <option value="active">Все, кроме отменённых</option>
-              <option value="all">Все, включая отменённые</option>
+              <option value="active">{t('cal.vseKromeOtmenennyh')}</option>
+              <option value="all">{t('cal.vseVklyuchayaOtmenennye')}</option>
               {Object.entries(BOOKING_STATUS_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -250,47 +256,47 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
             </select>
           </Field>
           <button type="submit" className="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-gradient text-on-brand">
-            Показать
+            {t('cal.pokazat')}
           </button>
         </form>
       </div>
 
       <p className="font-semibold">
         {view === 'day'
-          ? formatDayLong(studioDayRange(date).start)
-          : `${formatDayLong(studioDayRange(days[0]).start)} — ${formatDayLong(studioDayRange(days[6]).start)}`}
+          ? fmt.dayLong(studioDayRange(date).start)
+          : `${fmt.dayLong(studioDayRange(days[0]).start)} — ${fmt.dayLong(studioDayRange(days[6]).start)}`}
       </p>
 
-      <ul className="flex flex-wrap gap-4 text-sm" aria-label="Цвета комнат">
+      <ul className="flex flex-wrap gap-4 text-sm" aria-label={t('cal.tsvetaKomnat')}>
         {rooms.map((r) => (
           <li key={r.slug} className="inline-flex items-center gap-2">
             <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: r.color }} aria-hidden="true" />
-            {r.nameRu}
+            {nameOf(r)}
           </li>
         ))}
         {canSeeTours && (
           <li className="inline-flex items-center gap-2">
             <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: TOUR_COLOR }} aria-hidden="true" />
-            Туры
+            {t('cal.tury')}
           </li>
         )}
       </ul>
 
       {view === 'list' ? (
         <div className={`${cardClass} space-y-6`}>
-          {items.length === 0 && <EmptyState>На этой неделе ничего не запланировано.</EmptyState>}
+          {items.length === 0 && <EmptyState>{t('cal.naEtoyNedele')}</EmptyState>}
           {days.map((d) => {
             const dayItems = items.filter((i) => i.date === d);
             if (dayItems.length === 0) return null;
             return (
               <section key={d} aria-label={d}>
-                <h2 className="text-base font-bold mb-2 capitalize">{formatDayLong(studioDayRange(d).start)}</h2>
+                <h2 className="text-base font-bold mb-2 capitalize">{fmt.dayLong(studioDayRange(d).start)}</h2>
                 <ul className="divide-y divide-border-light text-sm">
                   {dayItems.map((i) => (
                     <li key={i.key} className="py-2 flex flex-wrap items-center gap-3">
                       <span className="w-3 h-3 rounded-sm shrink-0" style={{ backgroundColor: i.color }} aria-hidden="true" />
                       <span className="w-28 shrink-0 font-semibold">
-                        {formatTime(i.start)}–{formatTime(i.end)}
+                        {fmt.time(i.start)}–{fmt.time(i.end)}
                       </span>
                       {i.href ? (
                         <Link href={i.href} className="hover:underline flex-1 min-w-0">

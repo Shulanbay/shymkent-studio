@@ -76,7 +76,7 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
   const whatsapp = `https://wa.me/${catalog.contacts.whatsapp}`;
 
   return (
-    <section id="pricing" className={`bg-white ${asPage ? 'pt-12 pb-16 md:pt-24 md:pb-20' : 'py-20 md:py-32'}`}>
+    <section data-analytics-section="pricing" id="pricing" className={`bg-white ${asPage ? 'pt-12 pb-16 md:pt-24 md:pb-20' : 'py-20 md:py-32'}`}>
       <div className="container-max">
         <div className="text-center mb-12 md:mb-16">
           <Title className="mb-4 text-text-primary">{asPage ? t('pricingPage.title') : t('pricing.title')}</Title>
@@ -114,6 +114,9 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
             return (
               <div
                 key={plan.slug}
+                data-analytics-view="package"
+                data-analytics-id={plan.slug}
+                data-analytics-label={plan.name}
                 className={`relative rounded-2xl overflow-hidden flex flex-col ${
                   highlighted ? 'md:scale-105 ring-1 ring-brand/50 shadow-[0_4px_36px_rgba(191,90,20,0.18)] bg-white' : 'bg-bg-light border border-border-light shadow-sm'
                 }`}
@@ -155,7 +158,12 @@ export function PricingSection({ asPage = false }: { asPage?: boolean }) {
                     </div>
                   )}
 
-                  <LocaleLink href={`/book?service=${plan.slug}`} className={`text-center ${highlighted ? 'btn-primary' : 'btn-secondary'}`}>
+                  <LocaleLink
+                    href={`/book?service=${plan.slug}`}
+                    data-analytics-click="select_package"
+                    data-analytics-package-id={plan.slug}
+                    data-analytics-package-name={plan.name}
+                    className={`text-center ${highlighted ? 'btn-primary' : 'btn-secondary'}`}>
                     {t('pricing.book')}
                     <span className="sr-only"> — {plan.name}</span>
                   </LocaleLink>

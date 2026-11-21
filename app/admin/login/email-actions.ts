@@ -11,18 +11,21 @@ import { getIntegrationConfig, isDryRun } from '@/lib/integrations/config';
 import { log } from '@/lib/log';
 import { loginLinkEmail } from '@/lib/notifications/templates';
 import { getTransports } from '@/lib/outbox/transports';
+import type { MessageKey } from '@/lib/admin-i18n';
 
 export interface EmailLinkState {
   sent?: boolean;
   email?: string;
   error?: string;
+  errorKey?: MessageKey;
+  vars?: Record<string, number>;
 }
 
 /** Step 1: send a one-time sign-in link. The same answer for known and unknown emails. */
 export async function requestEmailLinkAction(_prev: EmailLinkState, formData: FormData): Promise<EmailLinkState> {
   // Checked before touching the account, so the answer does not depend on who asks.
   if (!getIntegrationConfig().email && !isDryRun()) {
-    return { error: 'Вход по почте пока недоступен: не настроена отправка писем. Войдите по паролю.' };
+    return { error: 'Вход по почте пока недоступен: не настроена отправка писем. Войдите по паролю.', errorKey: 'auth.err.emailOff' };
   }
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const next = safeAdminRedirect(formData.get('next'));
@@ -31,11 +34,12 @@ export async function requestEmailLinkAction(_prev: EmailLinkState, formData: Fo
     result = await requestEmailLogin(prisma, { secret: getAuthSecret(), email, clientIp: await getClientIp() });
   } catch (error) {
     log.error('auth.email_link.request_failed', { error });
-    return { error: 'Сервис временно недоступен. Попробуйте позже.' };
+    return { error: 'Сервис временно недоступен. Попробуйте позже.', errorKey: 'auth.err.unavailable' };
   }
-  if (result.status === 'invalid_email') return { error: 'Введите корректный email' };
+  if (result.status === 'invalid_email') return { error: 'Введите корректный email', errorKey: 'auth.err.badEmail' };
   if (result.status === 'rate_limited') {
-    return { error: `Слишком много запросов. Повторите через ${Math.max(1, Math.ceil(result.retryAfterSeconds / 60))} мин.` };
+    const n = Math.max(1, Math.ceil(result.retryAfterSeconds / 60));
+    return { error: `Слишком много запросов. Повторите через ${n} мин.`, errorKey: 'auth.err.requestsLimited', vars: { n } };
   }
   if (result.status === 'sent') {
     const url = new URL(`${LOGIN_PATH}/verify`, getSiteUrl());
@@ -54,6 +58,7 @@ export async function requestEmailLinkAction(_prev: EmailLinkState, formData: Fo
 
 export interface ConsumeState {
   error?: string;
+  errorKey?: MessageKey;
 }
 
 /** Step 2: the button on the page the link opens. A POST, so mail scanners that open links cannot use them up. */
@@ -63,9 +68,9 @@ export async function consumeEmailLinkAction(_prev: ConsumeState, formData: Form
     result = await consumeEmailLogin(prisma, { token: formData.get('token'), userAgent: await getUserAgent() });
   } catch (error) {
     log.error('auth.email_link.consume_failed', { error });
-    return { error: 'Сервис временно недоступен. Попробуйте позже.' };
+    return { error: 'Сервис временно недоступен. Попробуйте позже.', errorKey: 'auth.err.unavailable' };
   }
-  if (!result.ok) return { error: 'Ссылка устарела или уже использована. Запросите новую.' };
+  if (!result.ok) return { error: 'Ссылка устарела или уже использована. Запросите новую.', errorKey: 'auth.err.linkExpired' };
   await setSessionCookie(result.token);
   redirect(safeAdminRedirect(formData.get('next')));
 }

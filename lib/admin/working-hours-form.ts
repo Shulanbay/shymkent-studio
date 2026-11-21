@@ -16,7 +16,7 @@ export function parseExceptions(text: string): WorkingHours['exceptions'] {
   if (lines.length > 366) throw new RuleError('Слишком много исключений');
   for (const line of lines) {
     const m = /^(\d{4}-\d{2}-\d{2})\s+(?:(выходной|closed)|([01]\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]\d|2[0-3]):([0-5]\d))$/i.exec(line);
-    if (!m || !isValidDateString(m[1])) throw new RuleError(`Не удалось разобрать строку исключения: «${line.slice(0, 40)}»`);
+    if (!m || !isValidDateString(m[1])) throw new RuleError('rule.badException', { line: line.slice(0, 40) });
     result[m[1]] = m[2] ? null : { open: `${m[3]}:${m[4]}`, close: `${m[5]}:${m[6]}` };
   }
   return result;

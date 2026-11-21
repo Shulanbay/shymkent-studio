@@ -23,6 +23,7 @@ export const JOB_TYPES = [
   'tour.cancelled_email',
   'tour.reminder',
   'tour.calendar_sync',
+  'marketing.conversion',
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -46,6 +47,7 @@ export const JOB_LABELS: Record<JobType, string> = {
   'tour.cancelled_email': 'Клиенту: тур отменён',
   'tour.reminder': 'Клиенту: напоминание о туре',
   'tour.calendar_sync': 'Google Calendar: тур',
+  'marketing.conversion': 'Реклама: серверная конверсия',
 };
 
 export interface JobSpec {

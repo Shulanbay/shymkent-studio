@@ -16,6 +16,7 @@ import { policyTexts } from '@/lib/policy';
 import { formatBookingNumber, formatTourNumber } from '@/lib/public/schemas';
 import { getCancellationPolicy, getStudioContacts } from '@/lib/settings';
 import { utcToZoned } from '@/lib/time';
+import { handleConversionJob } from '@/lib/analytics/server/conversion-job';
 import type { JobType } from './jobs';
 import type { Transports } from './transports';
 
@@ -275,6 +276,11 @@ const handlers: Record<JobType, JobHandler> = {
     });
     if (tour.googleCalendarEventId !== eventId) await db.tourRequest.update({ where: { id: tour.id }, data: { googleCalendarEventId: eventId } });
     return eventId;
+  },
+
+  // Server-side ad conversion (Meta CAPI, TikTok Events API, Reddit CAPI, X, GA4 Measurement Protocol).
+  async 'marketing.conversion'(db, job, t) {
+    return handleConversionJob(db, job, t);
   },
 };
 

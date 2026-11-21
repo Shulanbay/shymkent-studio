@@ -11,7 +11,7 @@ import { getReminderRules, getWorkingHours } from '@/lib/settings';
 import { studioDayRange } from '@/lib/time';
 import { advanceLinkedLead } from './leads';
 import { RuleError } from './errors';
-import { TOUR_STATUS_LABELS, TOUR_TRANSITIONS } from './labels';
+import { TOUR_TRANSITIONS } from './labels';
 
 const optionalDate = z
   .string()
@@ -64,7 +64,7 @@ export async function changeTourStatus(db: PrismaClient, actor: SessionUser, inp
     if (!tour) throw new RuleError('Заявка не найдена');
     if (tour.status === status) return { jobIds: [] as string[] };
     if (!TOUR_TRANSITIONS[tour.status].includes(status)) {
-      throw new RuleError(`Нельзя перевести тур из «${TOUR_STATUS_LABELS[tour.status]}» в «${TOUR_STATUS_LABELS[status]}»`);
+      throw new RuleError('rule.tourTransition', { from: `@tourStatus.${tour.status}`, to: `@tourStatus.${status}` });
     }
     await tx.tourRequest.update({ where: { id: tour.id }, data: { status } });
     await logActivity(tx, {

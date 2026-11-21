@@ -10,7 +10,7 @@ export function FinalCtaSection() {
   const { t } = useLanguage();
   const { contacts } = useCatalog();
   return (
-    <section className="bg-bg-light py-16 md:py-24" aria-labelledby="final-cta-title">
+    <section data-analytics-section="final_cta" className="bg-bg-light py-16 md:py-24" aria-labelledby="final-cta-title">
       <div className="container-max text-center">
         <h2 id="final-cta-title" className="mb-4 text-text-primary">
           {t('finalCta.title')}

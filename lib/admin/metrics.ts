@@ -7,7 +7,7 @@ import { addDays, isValidDateString, studioDayRange, timeToMinutes, todayInStudi
 // Dashboard metrics. Everything is aggregated in PostgreSQL; nothing loads
 // whole tables into memory. Periods are whole days in Asia/Almaty.
 
-export type PeriodKey = 'today' | '7d' | '30d' | 'month' | 'prev_month' | 'custom';
+export type PeriodKey = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'prev_month' | 'custom';
 
 export interface Period {
   key: PeriodKey;
@@ -35,6 +35,8 @@ export function resolvePeriod(input: { period?: string; from?: string; to?: stri
   switch (input.period) {
     case 'today':
       return build('today', today, today, 'Сегодня');
+    case 'yesterday':
+      return build('yesterday', addDays(today, -1), addDays(today, -1), 'Вчера');
     case '7d':
       return build('7d', addDays(today, -6), today, 'Последние 7 дней');
     case '30d':
@@ -101,7 +103,7 @@ export function availableMinutes(hours: WorkingHours, firstDay: string, lastDay:
 /** Share of open hours each active room is booked (cancelled bookings excluded, buffers not counted). */
 export async function roomUtilization(db: PrismaClient, period: Period, hours: WorkingHours) {
   const [rooms, booked] = await Promise.all([
-    db.room.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' }, select: { id: true, nameRu: true, color: true } }),
+    db.room.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' }, select: { id: true, nameRu: true, nameKk: true, color: true } }),
     db.$queryRaw<{ roomId: string; minutes: number | null }[]>`
       SELECT "roomId",
              SUM(EXTRACT(EPOCH FROM (LEAST("endAt", ${period.to}) - GREATEST("startAt", ${period.from}))) / 60)::float8 AS minutes

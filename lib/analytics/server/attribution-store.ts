@@ -1,0 +1,108 @@
+import 'server-only';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { AttributionPayload } from '../attribution';
+import { enabledServerPlatforms, serverAnalyticsConfig, type ServerAnalyticsConfig, type ServerPlatform } from '../config';
+import type { ServerEventName } from '../events';
+import { enqueueJobs, type JobSpec } from '@/lib/outbox/jobs';
+import { log } from '@/lib/log';
+
+type Db = PrismaClient | Prisma.TransactionClient;
+type Target = { bookingId: string } | { tourRequestId: string };
+
+/** Ad platforms that receive server-side copies of browser conversions (GA4 gets them from the browser). */
+const AD_PLATFORMS: ServerPlatform[] = ['meta', 'tiktok', 'reddit', 'x'];
+
+/**
+ * Stores where a request came from. Click ids and browser ids are kept only
+ * when the visitor allowed advertising; the GA client id with analytics or advertising.
+ */
+export function attributionData(target: Target, payload: AttributionPayload | undefined): Prisma.MarketingAttributionUncheckedCreateInput {
+  const analytics = Boolean(payload?.consent?.analytics);
+  const ads = Boolean(payload?.consent?.advertising);
+  const last = payload?.lastTouch;
+  const first = analytics ? payload?.firstTouch : undefined;
+  const b = payload?.browserIds;
+  const browserIds: Record<string, string> = {};
+  if (b?.gaClientId && (analytics || ads)) browserIds.gaClientId = b.gaClientId;
+  if (ads) {
+    if (b?.fbp) browserIds.fbp = b.fbp;
+    if (b?.fbc) browserIds.fbc = b.fbc;
+    if (b?.ttp) browserIds.ttp = b.ttp;
+    if (b?.userAgent) browserIds.userAgent = b.userAgent;
+  }
+  return {
+    ...target,
+    visitorId: analytics ? (payload?.visitorId ?? null) : null,
+    sessionId: analytics ? (payload?.sessionId ?? null) : null,
+    platform: last?.platform ?? 'unknown',
+    channel: last?.channel ?? 'unknown',
+    source: last?.source ?? null,
+    medium: last?.medium ?? null,
+    campaign: last?.campaign ?? null,
+    content: last?.content ?? null,
+    term: last?.term ?? null,
+    landingPath: last?.landingPath ?? null,
+    referrerHost: last?.referrerHost ?? null,
+    firstPlatform: first?.platform ?? null,
+    firstChannel: first?.channel ?? null,
+    firstSource: first?.source ?? null,
+    firstMedium: first?.medium ?? null,
+    firstCampaign: first?.campaign ?? null,
+    firstLandingPath: first?.landingPath ?? null,
+    firstTouchAt: first ? new Date(first.at) : null,
+    clickIds: ads && payload?.clickIds && Object.keys(payload.clickIds).length ? payload.clickIds : undefined,
+    browserIds: Object.keys(browserIds).length ? browserIds : undefined,
+    consentAnalytics: analytics,
+    consentAds: ads,
+    eventId: payload?.eventId ?? null,
+  };
+}
+
+export function conversionJobs(
+  event: ServerEventName,
+  target: { entityType: 'Booking' | 'TourRequest'; entityId: string },
+  platforms: ServerPlatform[],
+): JobSpec[] {
+  return platforms.map((platform) => ({
+    type: 'marketing.conversion' as const,
+    entityType: target.entityType,
+    entityId: target.entityId,
+    idempotencyKey: `conversion:${event}:${target.entityId}:${platform}`,
+    payload: { event, platform },
+  }));
+}
+
+/**
+ * After a public request is saved: records its attribution and queues the
+ * server-side copies of the browser conversion. Best effort — a failure here
+ * is logged and never turns a saved booking into an error.
+ */
+export async function recordRequestAttribution(
+  db: PrismaClient,
+  target: Target,
+  payload: AttributionPayload | undefined,
+  config: ServerAnalyticsConfig = serverAnalyticsConfig(),
+): Promise<string[]> {
+  try {
+    return await db.$transaction(async (tx) => {
+      await tx.marketingAttribution.create({ data: attributionData(target, payload) });
+      if (!payload?.consent?.advertising || !payload.eventId) return [];
+      const platforms = enabledServerPlatforms(config).filter((p) => AD_PLATFORMS.includes(p));
+      const isBooking = 'bookingId' in target;
+      return enqueueJobs(
+        tx,
+        conversionJobs(isBooking ? 'booking_completed' : 'generate_lead', { entityType: isBooking ? 'Booking' : 'TourRequest', entityId: isBooking ? target.bookingId : target.tourRequestId }, platforms),
+      );
+    });
+  } catch (error) {
+    log.warn('analytics.attribution.save_failed', { error });
+    return [];
+  }
+}
+
+/** Booking confirmed in the CRM → server-side Purchase / CompletePayment (inside the business transaction). */
+export async function enqueueBookingConfirmed(db: Db, bookingId: string, config: ServerAnalyticsConfig = serverAnalyticsConfig()): Promise<string[]> {
+  const platforms = enabledServerPlatforms(config);
+  if (!platforms.length) return [];
+  return enqueueJobs(db, conversionJobs('booking_confirmed', { entityType: 'Booking', entityId: bookingId }, platforms));
+}

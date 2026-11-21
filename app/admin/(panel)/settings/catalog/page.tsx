@@ -2,14 +2,18 @@ import Link from 'next/link';
 import type { Room, Service } from '@prisma/client';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { Badge, PageHeader, cardClass, inputClass } from '@/components/admin/ui';
-import { formatMoney } from '@/lib/admin/format';
 import { hasPermission } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { getProductionTemplates } from '@/lib/settings';
 import { catalogStateAction, saveRoomAction, saveServiceAction, updateTemplatesAction } from '../actions';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
+import type { Translate } from '@/lib/admin-i18n';
 
-export const metadata = { title: 'Каталог' };
+export async function generateMetadata() {
+  const { t } = await getAdminI18n();
+  return { title: t('cat.komnatyTarifyI') };
+}
 
 function Input({ name, label, value, type = 'text', disabled, ...rest }: { name: string; label: string; value?: string | number | null; type?: string; disabled?: boolean } & Record<string, unknown>) {
   const id = `${rest.prefix ?? ''}${name}`;
@@ -23,65 +27,65 @@ function Input({ name, label, value, type = 'text', disabled, ...rest }: { name:
   );
 }
 
-function RoomForm({ room, used, disabled }: { room?: Room; used: number; disabled: boolean }) {
+function RoomForm({ room, used, disabled, t }: { room?: Room; used: number; disabled: boolean; t: Translate }) {
   const p = room ? `r-${room.id}-` : 'r-new-';
   return (
     <ActionForm action={saveRoomAction} className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3 items-end">
       {room && <input type="hidden" name="id" value={room.id} />}
-      <Input prefix={p} name="slug" label={used ? `Slug (заказов: ${used} — не меняется)` : 'Slug'} value={room?.slug} disabled={disabled} inputProps={{ readOnly: used > 0, required: true }} />
-      <Input prefix={p} name="nameRu" label="Название (RU)" value={room?.nameRu} disabled={disabled} inputProps={{ required: true }} />
-      <Input prefix={p} name="nameKk" label="Название (KK)" value={room?.nameKk} disabled={disabled} inputProps={{ required: true }} />
-      <Input prefix={p} name="capacity" label="Вместимость, чел." type="number" value={room?.capacity ?? 2} disabled={disabled} inputProps={{ min: 1, max: 20 }} />
-      <Input prefix={p} name="color" label="Цвет в календаре" type="color" value={room?.color ?? '#FF7A1A'} disabled={disabled} />
-      <Input prefix={p} name="googleColorId" label="Цвет Google (1–11)" value={room?.googleColorId ?? ''} disabled={disabled} />
-      <Input prefix={p} name="bufferBeforeMinutes" label="Буфер до, мин" type="number" value={room?.bufferBeforeMinutes ?? 15} disabled={disabled} inputProps={{ min: 0, max: 120 }} />
-      <Input prefix={p} name="bufferAfterMinutes" label="Буфер после, мин" type="number" value={room?.bufferAfterMinutes ?? 15} disabled={disabled} inputProps={{ min: 0, max: 120 }} />
-      <Input prefix={p} name="sortOrder" label="Порядок" type="number" value={room?.sortOrder ?? 10} disabled={disabled} inputProps={{ min: 0 }} />
+      <Input prefix={p} name="slug" label={used ? t('cat.slugUsed', { n: used }) : 'Slug'} value={room?.slug} disabled={disabled} inputProps={{ readOnly: used > 0, required: true }} />
+      <Input prefix={p} name="nameRu" label={t('cat.nazvanieRu')} value={room?.nameRu} disabled={disabled} inputProps={{ required: true }} />
+      <Input prefix={p} name="nameKk" label={t('cat.nazvanieKk')} value={room?.nameKk} disabled={disabled} inputProps={{ required: true }} />
+      <Input prefix={p} name="capacity" label={t('cat.vmestimostChel')} type="number" value={room?.capacity ?? 2} disabled={disabled} inputProps={{ min: 1, max: 20 }} />
+      <Input prefix={p} name="color" label={t('cat.tsvetVKalendare')} type="color" value={room?.color ?? '#FF7A1A'} disabled={disabled} />
+      <Input prefix={p} name="googleColorId" label={t('cat.tsvetGoogle1')} value={room?.googleColorId ?? ''} disabled={disabled} />
+      <Input prefix={p} name="bufferBeforeMinutes" label={t('cat.buferDoMin')} type="number" value={room?.bufferBeforeMinutes ?? 15} disabled={disabled} inputProps={{ min: 0, max: 120 }} />
+      <Input prefix={p} name="bufferAfterMinutes" label={t('cat.buferPosleMin')} type="number" value={room?.bufferAfterMinutes ?? 15} disabled={disabled} inputProps={{ min: 0, max: 120 }} />
+      <Input prefix={p} name="sortOrder" label={t('cat.poryadok')} type="number" value={room?.sortOrder ?? 10} disabled={disabled} inputProps={{ min: 0 }} />
       {!disabled && (
         <div>
-          <SubmitButton>{room ? 'Сохранить' : 'Добавить комнату'}</SubmitButton>
+          <SubmitButton>{room ? t('cat.sohranit') : t('cat.dobavitKomnatu')}</SubmitButton>
         </div>
       )}
     </ActionForm>
   );
 }
 
-function ServiceForm({ service, used, disabled }: { service?: Service; used: number; disabled: boolean }) {
+function ServiceForm({ service, used, disabled, t }: { service?: Service; used: number; disabled: boolean; t: Translate }) {
   const p = service ? `s-${service.id}-` : 's-new-';
   return (
     <ActionForm action={saveServiceAction} className="grid sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end">
       {service && <input type="hidden" name="id" value={service.id} />}
-      <Input prefix={p} name="slug" label={used ? `Slug (заказов: ${used} — не меняется)` : 'Slug'} value={service?.slug} disabled={disabled} inputProps={{ readOnly: used > 0, required: true }} />
-      <Input prefix={p} name="nameRu" label="Название (RU)" value={service?.nameRu} disabled={disabled} inputProps={{ required: true }} />
-      <Input prefix={p} name="nameKk" label="Название (KK)" value={service?.nameKk} disabled={disabled} inputProps={{ required: true }} />
-      <Input prefix={p} name="basePrice" label="Цена, ₸" type="number" value={service?.basePrice ?? 0} disabled={disabled} inputProps={{ min: 0, step: 1 }} />
-      <Input prefix={p} name="defaultDuration" label="Длительность, мин" type="number" value={service?.defaultDuration ?? 60} disabled={disabled} inputProps={{ min: 15, step: 5 }} />
-      <Input prefix={p} name="maxDuration" label="Макс. длительность, мин" type="number" value={service?.maxDuration ?? 60} disabled={disabled} inputProps={{ min: 15, step: 5 }} />
-      <Input prefix={p} name="extraStepMinutes" label="Шаг продления, мин (пусто — нет)" type="number" value={service?.extraStepMinutes ?? ''} disabled={disabled} />
-      <Input prefix={p} name="extraStepPrice" label="Цена шага, ₸" type="number" value={service?.extraStepPrice ?? ''} disabled={disabled} />
+      <Input prefix={p} name="slug" label={used ? t('cat.slugUsed', { n: used }) : 'Slug'} value={service?.slug} disabled={disabled} inputProps={{ readOnly: used > 0, required: true }} />
+      <Input prefix={p} name="nameRu" label={t('cat.nazvanieRu')} value={service?.nameRu} disabled={disabled} inputProps={{ required: true }} />
+      <Input prefix={p} name="nameKk" label={t('cat.nazvanieKk')} value={service?.nameKk} disabled={disabled} inputProps={{ required: true }} />
+      <Input prefix={p} name="basePrice" label={t('cat.tsena')} type="number" value={service?.basePrice ?? 0} disabled={disabled} inputProps={{ min: 0, step: 1 }} />
+      <Input prefix={p} name="defaultDuration" label={t('cat.dlitelnostMin')} type="number" value={service?.defaultDuration ?? 60} disabled={disabled} inputProps={{ min: 15, step: 5 }} />
+      <Input prefix={p} name="maxDuration" label={t('cat.maksDlitelnostMin')} type="number" value={service?.maxDuration ?? 60} disabled={disabled} inputProps={{ min: 15, step: 5 }} />
+      <Input prefix={p} name="extraStepMinutes" label={t('cat.shagProdleniyaMin')} type="number" value={service?.extraStepMinutes ?? ''} disabled={disabled} />
+      <Input prefix={p} name="extraStepPrice" label={t('cat.tsenaShaga')} type="number" value={service?.extraStepPrice ?? ''} disabled={disabled} />
       <div className="sm:col-span-3 lg:col-span-2">
-        <Input prefix={p} name="descriptionRu" label="Описание (RU)" value={service?.descriptionRu} disabled={disabled} />
+        <Input prefix={p} name="descriptionRu" label={t('cat.opisanieRu')} value={service?.descriptionRu} disabled={disabled} />
       </div>
       <div className="sm:col-span-3 lg:col-span-2">
-        <Input prefix={p} name="descriptionKk" label="Описание (KK)" value={service?.descriptionKk} disabled={disabled} />
+        <Input prefix={p} name="descriptionKk" label={t('cat.opisanieKk')} value={service?.descriptionKk} disabled={disabled} />
       </div>
-      <Input prefix={p} name="sortOrder" label="Порядок" type="number" value={service?.sortOrder ?? 10} disabled={disabled} />
+      <Input prefix={p} name="sortOrder" label={t('cat.poryadok')} type="number" value={service?.sortOrder ?? 10} disabled={disabled} />
       {!disabled && (
         <div>
-          <SubmitButton>{service ? 'Сохранить' : 'Добавить тариф'}</SubmitButton>
+          <SubmitButton>{service ? t('cat.sohranit') : t('cat.dobavitTarif')}</SubmitButton>
         </div>
       )}
     </ActionForm>
   );
 }
 
-function StateButtons({ kind, id, active, used }: { kind: 'room' | 'service'; id: string; active: boolean; used: number }) {
+function StateButtons({ kind, id, active, used, t }: { kind: 'room' | 'service'; id: string; active: boolean; used: number; t: Translate }) {
   return (
     <ActionForm action={catalogStateAction} className="flex flex-wrap gap-2">
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
       <SubmitButton variant="secondary" name="op" value={active ? 'archive' : 'restore'} pendingLabel="…">
-        {active ? 'В архив' : 'Вернуть из архива'}
+        {active ? t('cat.vArhiv') : t('cat.vernutIzArhiva')}
       </SubmitButton>
       {used === 0 && (
         <SubmitButton
@@ -89,9 +93,9 @@ function StateButtons({ kind, id, active, used }: { kind: 'room' | 'service'; id
           name="op"
           value="delete"
           pendingLabel="…"
-          confirm="Удалить навсегда? По этой позиции ещё нет заказов, поэтому удаление разрешено. Если сомневаетесь — используйте архив."
+          confirm={t('cat.udalitNavsegdaPo')}
         >
-          Удалить
+          {t('cat.udalit')}
         </SubmitButton>
       )}
     </ActionForm>
@@ -100,6 +104,7 @@ function StateButtons({ kind, id, active, used }: { kind: 'room' | 'service'; id
 
 export default async function CatalogPage() {
   const user = await requirePermission('settings:view');
+  const { t, f: fmt } = await getAdminI18n();
   const canEdit = hasPermission(user.role, 'settings:manage');
   const [rooms, services, roomUse, serviceUse, templates] = await Promise.all([
     prisma.room.findMany({ orderBy: [{ active: 'desc' }, { sortOrder: 'asc' }] }),
@@ -115,32 +120,32 @@ export default async function CatalogPage() {
     <div className="space-y-8 max-w-6xl">
       <div>
         <Link href="/admin/settings" className="text-sm text-text-secondary hover:underline">
-          ← Настройки
+          {t('cat.nastroyki')}
         </Link>
-        <PageHeader title="Комнаты, тарифы и шаблоны" description="Изменения сразу видны на сайте и в форме записи. Используемые записи не удаляются — только архивируются." />
+        <PageHeader title={t('cat.komnatyTarifyI')} description={t('cat.izmeneniyaSrazuVidny')} />
       </div>
 
       <section aria-labelledby="rooms-h" className="space-y-4">
         <h2 id="rooms-h" className="text-lg font-bold">
-          Комнаты
+          {t('cat.komnaty')}
         </h2>
         {rooms.map((room) => (
           <article key={room.id} className={`${cardClass} space-y-3 ${room.active ? '' : 'opacity-70'}`}>
             <div className="flex flex-wrap justify-between gap-2 items-center">
               <p className="font-semibold inline-flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full" style={{ backgroundColor: room.color }} aria-hidden="true" />
-                {room.nameRu} {!room.active && <Badge className="bg-gray-200 text-gray-700">архив</Badge>}
+                {room.nameRu} {!room.active && <Badge className="bg-gray-200 text-gray-700">{t('cat.arhiv')}</Badge>}
               </p>
-              {canEdit && <StateButtons kind="room" id={room.id} active={room.active} used={roomUsed.get(room.id) ?? 0} />}
+              {canEdit && <StateButtons t={t} kind="room" id={room.id} active={room.active} used={roomUsed.get(room.id) ?? 0} />}
             </div>
-            <RoomForm room={room} used={roomUsed.get(room.id) ?? 0} disabled={!canEdit} />
+            <RoomForm t={t} room={room} used={roomUsed.get(room.id) ?? 0} disabled={!canEdit} />
           </article>
         ))}
         {canEdit && (
           <details className={cardClass}>
-            <summary className="font-semibold cursor-pointer">Добавить комнату</summary>
+            <summary className="font-semibold cursor-pointer">{t('cat.dobavitKomnatu')}</summary>
             <div className="mt-3">
-              <RoomForm used={0} disabled={false} />
+              <RoomForm t={t} used={0} disabled={false} />
             </div>
           </details>
         )}
@@ -148,43 +153,42 @@ export default async function CatalogPage() {
 
       <section aria-labelledby="services-h" className="space-y-4">
         <h2 id="services-h" className="text-lg font-bold">
-          Тарифы
+          {t('cat.tarify')}
         </h2>
         {services.map((service) => (
           <article key={service.id} className={`${cardClass} space-y-3 ${service.active ? '' : 'opacity-70'}`}>
             <div className="flex flex-wrap justify-between gap-2 items-center">
               <p className="font-semibold">
-                {service.nameRu} · {formatMoney(service.basePrice)} {!service.active && <Badge className="bg-gray-200 text-gray-700">архив</Badge>}
+                {service.nameRu} · {fmt.money(service.basePrice)} {!service.active && <Badge className="bg-gray-200 text-gray-700">{t('cat.arhiv')}</Badge>}
               </p>
-              {canEdit && <StateButtons kind="service" id={service.id} active={service.active} used={serviceUsed.get(service.id) ?? 0} />}
+              {canEdit && <StateButtons t={t} kind="service" id={service.id} active={service.active} used={serviceUsed.get(service.id) ?? 0} />}
             </div>
-            <ServiceForm service={service} used={serviceUsed.get(service.id) ?? 0} disabled={!canEdit} />
+            <ServiceForm t={t} service={service} used={serviceUsed.get(service.id) ?? 0} disabled={!canEdit} />
           </article>
         ))}
         {canEdit && (
           <details className={cardClass}>
-            <summary className="font-semibold cursor-pointer">Добавить тариф</summary>
+            <summary className="font-semibold cursor-pointer">{t('cat.dobavitTarif')}</summary>
             <div className="mt-3">
-              <ServiceForm used={0} disabled={false} />
+              <ServiceForm t={t} used={0} disabled={false} />
             </div>
           </details>
         )}
         <p className="text-xs text-text-secondary">
-          Цена меняется только для новых заявок: у существующих заказов сохранённая сумма не пересчитывается (для этого есть изменение суммы с причиной в карточке заказа).
+          {t('cat.priceNote')}
         </p>
       </section>
 
       <section aria-labelledby="tpl-h" className={cardClass}>
         <h2 id="tpl-h" className="text-lg font-bold mb-1">
-          Шаблоны production-задач
+          {t('cat.shablonyProductionZadach')}
         </h2>
         <p className="text-sm text-text-secondary mb-3">
-          Набор задач по slug тарифа, создаётся при подтверждении заказа. Поля: key, type (PREPARATION, RECORDING, EDITING, THUMBNAIL, SHORTS, REVIEW, DELIVERY,
-          PUBLISHING), title, dueOffsetHours (от конца записи; с relativeToStart — от начала), priority, checklist.
+          {t('cat.templatesNote')}
         </p>
         <ActionForm action={updateTemplatesAction} className="space-y-3">
           <label htmlFor="templates" className="sr-only">
-            Шаблоны (JSON)
+            {t('cat.templatesJson')}
           </label>
           <textarea
             id="templates"
@@ -195,7 +199,7 @@ export default async function CatalogPage() {
             spellCheck={false}
             className={`${inputClass} font-mono text-xs`}
           />
-          {canEdit && <SubmitButton>Сохранить шаблоны</SubmitButton>}
+          {canEdit && <SubmitButton>{t('cat.sohranitShablony')}</SubmitButton>}
         </ActionForm>
       </section>
     </div>

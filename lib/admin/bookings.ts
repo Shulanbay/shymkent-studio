@@ -1,6 +1,7 @@
 import 'server-only';
 import type { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { enqueueBookingConfirmed } from '@/lib/analytics/server/attribution-store';
 import { logActivity } from '@/lib/activity';
 import { checkSlot } from '@/lib/availability';
 import type { SessionUser } from '@/lib/auth/service';
@@ -22,7 +23,7 @@ import { RuleError } from './errors';
 import { advanceLinkedLead } from './leads';
 import { recomputeBookingPayment } from './payments';
 import { createTasksForBooking, shiftOpenTaskDeadlines } from './production';
-import { BOOKING_STATUS_LABELS, BOOKING_TRANSITIONS } from './labels';
+import { BOOKING_TRANSITIONS } from './labels';
 
 // ─── Listing ──────────────────────────────────────────────────────────────────
 
@@ -118,7 +119,8 @@ export async function changeBookingStatus(db: PrismaClient, actor: SessionUser, 
     if (booking.status === status) return { jobIds: [] as string[] };
     if (!BOOKING_TRANSITIONS[booking.status].includes(status)) {
       throw new RuleError(
-        `Нельзя перевести заказ из статуса «${BOOKING_STATUS_LABELS[booking.status]}» в «${BOOKING_STATUS_LABELS[status]}»`,
+        'rule.bookingTransition',
+        { from: `@bookingStatus.${booking.status}`, to: `@bookingStatus.${status}` },
       );
     }
     await tx.booking.update({ where: { id: booking.id }, data: { status } });
@@ -136,7 +138,13 @@ export async function changeBookingStatus(db: PrismaClient, actor: SessionUser, 
       await advanceLinkedLead(tx, { bookingId: booking.id }, 'WON', actor.id, 'booking confirmed');
       const ctx = await lifecycleCtx(tx, booking.client.email);
       const jobIds = await enqueueJobs(tx, bookingConfirmedJobs(booking.id, booking.startAt, new Date(), ctx, await getReminderRules(tx)));
+      // Server-side "Purchase" for the ad platforms (once per booking; skipped without advertising consent).
+      jobIds.push(...(await enqueueBookingConfirmed(tx, booking.id)));
       return { jobIds };
+    }
+    if (status === 'COMPLETED') {
+      // A booking completed without passing through CONFIRMED still counts once.
+      return { jobIds: [...(await syncCalendar(tx, booking.id)), ...(await enqueueBookingConfirmed(tx, booking.id))] };
     }
     return { jobIds: await syncCalendar(tx, booking.id) };
   });
@@ -304,7 +312,7 @@ export async function updateBookingAmount(db: PrismaClient, actor: SessionUser, 
     const booking = await loadForUpdate(tx, data.bookingId);
     if (booking.totalAmount === data.totalAmount) return;
     if (data.totalAmount < booking.paidAmount) {
-      throw new RuleError(`Стоимость не может быть меньше уже оплаченного (${booking.paidAmount} ₸). Сначала оформите возврат.`);
+      throw new RuleError('rule.priceBelowPaid', { paid: booking.paidAmount });
     }
     await tx.booking.update({ where: { id: booking.id }, data: { totalAmount: data.totalAmount } });
     await recomputeBookingPayment(tx, booking.id);

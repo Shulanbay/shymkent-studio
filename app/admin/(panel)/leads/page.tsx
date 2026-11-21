@@ -2,27 +2,33 @@ import Link from 'next/link';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { LeadKanban } from '@/components/admin/LeadKanban';
 import { Badge, EmptyState, Field, PageHeader, Pagination, cardClass, inputClass, linkButtonClass } from '@/components/admin/ui';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/admin/format';
 import { LEAD_SORTS, LEAD_SOURCES, LEAD_STATUSES, leadFiltersSchema, listLeads } from '@/lib/admin/leads';
-import { LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_STYLES } from '@/lib/admin/labels';
+import { LEAD_STATUS_STYLES } from '@/lib/admin/labels';
 import { hasPermission } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { formatKzPhone } from '@/lib/phone';
 import { createLeadAction, moveLeadAction } from './actions';
+import { labelOf } from '@/lib/admin-i18n/labels';
+import type { MessageKey } from '@/lib/admin-i18n';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
 
-export const metadata = { title: 'Лиды' };
+export async function generateMetadata() {
+  const { t } = await getAdminI18n();
+  return { title: t('nav.leads') };
+}
 
-const SORT_LABELS: Record<keyof typeof LEAD_SORTS, string> = {
-  created_desc: 'Сначала новые',
-  next_contact: 'По дате следующего контакта',
-  amount_desc: 'По ожидаемой сумме',
-  updated_desc: 'Недавно изменённые',
+const SORT_LABELS: Record<keyof typeof LEAD_SORTS, MessageKey> = {
+  created_desc: 'ld.snachalaNovye',
+  next_contact: 'ld.poDateSleduyuschego',
+  amount_desc: 'ld.poOzhidaemoySumme',
+  updated_desc: 'ld.nedavnoIzmenennye',
 };
 
 export default async function LeadsPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
   const searchParams = await props.searchParams;
   const user = await requirePermission('leads:view');
+  const { t, f: fmt } = await getAdminI18n();
   const canManage = hasPermission(user.role, 'leads:manage');
   const f = leadFiltersSchema.parse(searchParams);
   const [{ items, total, pages }, staff] = await Promise.all([
@@ -38,10 +44,10 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
   return (
     <div className="space-y-6 max-w-7xl">
       <PageHeader
-        title="Лиды"
-        description="Воронка продаж. Лиды из заявок на тур создаются автоматически."
+        title={t('ld.lidy')}
+        description={t('ld.voronkaProdazhLidy')}
         actions={
-          <nav aria-label="Вид" className="flex gap-1 bg-white border border-border-light rounded-xl p-1">
+          <nav aria-label={t('ld.vid')} className="flex gap-1 bg-white border border-border-light rounded-xl p-1">
             {(['kanban', 'table'] as const).map((v) => (
               <Link
                 key={v}
@@ -49,7 +55,7 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
                 aria-current={f.view === v ? 'page' : undefined}
                 className={`px-3 py-1.5 rounded-lg text-sm ${f.view === v ? 'bg-brand-gradient text-on-brand font-semibold' : 'hover:bg-bg-light'}`}
               >
-                {v === 'kanban' ? 'Канбан' : 'Таблица'}
+                {v === 'kanban' ? t('ld.kanban') : t('ld.tablitsa')}
               </Link>
             ))}
           </nav>
@@ -59,37 +65,37 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
       <form method="get" role="search" className={`${cardClass} grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end`}>
         <input type="hidden" name="view" value={f.view} />
         <div className="col-span-2">
-          <Field id="q" label="Поиск: имя, телефон, тема">
+          <Field id="q" label={t('ld.poiskImyaTelefon')}>
             <input id="q" name="q" defaultValue={f.q} maxLength={100} className={inputClass} />
           </Field>
         </div>
         {f.view === 'table' && (
-          <Field id="status" label="Статус">
+          <Field id="status" label={t('ld.status')}>
             <select id="status" name="status" defaultValue={f.status ?? ''} className={inputClass}>
-              <option value="">Все</option>
+              <option value="">{t('ld.vse')}</option>
               {LEAD_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {LEAD_STATUS_LABELS[s]}
+                  {labelOf(t, 'leadStatus', s)}
                 </option>
               ))}
             </select>
           </Field>
         )}
-        <Field id="source" label="Источник">
+        <Field id="source" label={t('ld.istochnik')}>
           <select id="source" name="source" defaultValue={f.source ?? ''} className={inputClass}>
-            <option value="">Все</option>
+            <option value="">{t('ld.vse')}</option>
             {LEAD_SOURCES.map((s) => (
               <option key={s} value={s}>
-                {LEAD_SOURCE_LABELS[s]}
+                {labelOf(t, 'leadSource', s)}
               </option>
             ))}
           </select>
         </Field>
-        <Field id="assignee" label="Ответственный">
+        <Field id="assignee" label={t('ld.otvetstvennyy')}>
           <select id="assignee" name="assignee" defaultValue={f.assignee ?? ''} className={inputClass}>
-            <option value="">Все</option>
-            <option value="me">Мои</option>
-            <option value="none">Без ответственного</option>
+            <option value="">{t('ld.vse')}</option>
+            <option value="me">{t('ld.moi')}</option>
+            <option value="none">{t('ld.bezOtvetstvennogo')}</option>
             {staff.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -97,24 +103,24 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
             ))}
           </select>
         </Field>
-        <Field id="sort" label="Сортировка">
+        <Field id="sort" label={t('ld.sortirovka')}>
           <select id="sort" name="sort" defaultValue={f.sort} className={inputClass}>
             {Object.entries(SORT_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {t(v)}
               </option>
             ))}
           </select>
         </Field>
         <label className="flex items-center gap-2 text-sm pb-2">
-          <input type="checkbox" name="overdue" value="1" defaultChecked={Boolean(f.overdue)} /> Просрочен контакт
+          <input type="checkbox" name="overdue" value="1" defaultChecked={Boolean(f.overdue)} /> {t('ld.overdue')}
         </label>
         <div className="flex gap-2">
           <button type="submit" className="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-gradient text-on-brand">
-            Найти
+            {t('ld.nayti')}
           </button>
           <Link href={`/admin/leads?view=${f.view}`} className={linkButtonClass}>
-            Сброс
+            {t('ld.sbros')}
           </Link>
         </div>
       </form>
@@ -123,36 +129,36 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
         <LeadKanban
           canManage={canManage}
           move={moveLeadAction}
-          columns={LEAD_STATUSES.map((s) => ({ status: s, label: LEAD_STATUS_LABELS[s] }))}
+          columns={LEAD_STATUSES.map((s) => ({ status: s, label: labelOf(t, 'leadStatus', s) }))}
           leads={items.map((l) => ({
             id: l.id,
             status: l.status,
             clientName: l.client.name,
             title: l.title,
             expectedAmount: l.expectedAmount,
-            nextContact: l.nextContactAt ? formatDateTime(l.nextContactAt) : null,
+            nextContact: l.nextContactAt ? fmt.dateTime(l.nextContactAt) : null,
             overdue: Boolean(l.nextContactAt && l.nextContactAt.getTime() < now && !['WON', 'LOST'].includes(l.status)),
             assignee: l.assignedTo?.name ?? null,
-            source: LEAD_SOURCE_LABELS[l.source ?? 'other'] ?? l.source ?? '',
+            source: labelOf(t, 'leadSource', l.source ?? 'other') ?? l.source ?? '',
           }))}
         />
       ) : (
         <>
           <div className={`${cardClass} p-0 md:p-0 overflow-x-auto`}>
             {items.length === 0 ? (
-              <EmptyState>Лидов нет.</EmptyState>
+              <EmptyState>{t('ld.lidovNet')}</EmptyState>
             ) : (
               <table className="w-full text-sm">
-                <caption className="sr-only">Лиды</caption>
+                <caption className="sr-only">{t('ld.lidy')}</caption>
                 <thead className="text-left text-text-secondary border-b border-border-light">
                   <tr>
-                    <th scope="col" className="px-4 py-3">Клиент</th>
-                    <th scope="col" className="px-4 py-3">Статус</th>
-                    <th scope="col" className="px-4 py-3">Источник</th>
-                    <th scope="col" className="px-4 py-3 text-right">Ожидаемо</th>
-                    <th scope="col" className="px-4 py-3">След. контакт</th>
-                    <th scope="col" className="px-4 py-3">Ответственный</th>
-                    <th scope="col" className="px-4 py-3">Создан</th>
+                    <th scope="col" className="px-4 py-3">{t('ld.klient')}</th>
+                    <th scope="col" className="px-4 py-3">{t('ld.status')}</th>
+                    <th scope="col" className="px-4 py-3">{t('ld.istochnik')}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{t('ld.ozhidaemo')}</th>
+                    <th scope="col" className="px-4 py-3">{t('ld.sledKontakt')}</th>
+                    <th scope="col" className="px-4 py-3">{t('ld.otvetstvennyy')}</th>
+                    <th scope="col" className="px-4 py-3">{t('ld.sozdan')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light">
@@ -165,15 +171,15 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
                         <span className="block text-text-secondary">{l.title ?? formatKzPhone(l.client.normalizedPhone)}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge className={LEAD_STATUS_STYLES[l.status]}>{LEAD_STATUS_LABELS[l.status]}</Badge>
+                        <Badge className={LEAD_STATUS_STYLES[l.status]}>{labelOf(t, 'leadStatus', l.status)}</Badge>
                       </td>
-                      <td className="px-4 py-3">{LEAD_SOURCE_LABELS[l.source ?? 'other'] ?? l.source}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">{formatMoney(l.expectedAmount)}</td>
+                      <td className="px-4 py-3">{labelOf(t, 'leadSource', l.source ?? 'other') ?? l.source}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">{fmt.money(l.expectedAmount)}</td>
                       <td className={`px-4 py-3 whitespace-nowrap ${l.nextContactAt && l.nextContactAt.getTime() < now && !['WON', 'LOST'].includes(l.status) ? 'text-red-700 font-semibold' : ''}`}>
-                        {l.nextContactAt ? formatDateTime(l.nextContactAt) : '—'}
+                        {l.nextContactAt ? fmt.dateTime(l.nextContactAt) : '—'}
                       </td>
                       <td className="px-4 py-3">{l.assignedTo?.name ?? '—'}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">{formatDate(l.createdAt)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">{fmt.date(l.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -187,40 +193,40 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
       {canManage && (
         <section className={cardClass} aria-labelledby="new-lead">
           <h2 id="new-lead" className="text-lg font-bold mb-3">
-            Новый лид
+            {t('ld.novyyLid')}
           </h2>
-          <p className="text-sm text-text-secondary mb-3">Если клиент с таким телефоном уже есть, лид будет привязан к нему — дубликат не создаётся.</p>
+          <p className="text-sm text-text-secondary mb-3">{t('ld.esliKlientS')}</p>
           <ActionForm action={createLeadAction} resetOnSuccess className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-            <Field id="nl-name" label="Имя клиента *">
+            <Field id="nl-name" label={t('ld.imyaKlienta')}>
               <input id="nl-name" name="name" required maxLength={100} className={inputClass} />
             </Field>
-            <Field id="nl-phone" label="Телефон *">
+            <Field id="nl-phone" label={t('ld.telefon')}>
               <input id="nl-phone" name="phone" type="tel" required maxLength={32} placeholder="+7 700 123 45 67" className={inputClass} />
             </Field>
             <Field id="nl-email" label="Email">
               <input id="nl-email" name="email" type="email" maxLength={254} className={inputClass} />
             </Field>
-            <Field id="nl-source" label="Источник">
+            <Field id="nl-source" label={t('ld.istochnik')}>
               <select id="nl-source" name="source" defaultValue="instagram" className={inputClass}>
                 {LEAD_SOURCES.map((s) => (
                   <option key={s} value={s}>
-                    {LEAD_SOURCE_LABELS[s]}
+                    {labelOf(t, 'leadSource', s)}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field id="nl-title" label="Тема">
-              <input id="nl-title" name="title" maxLength={120} placeholder="Например: подкаст о бизнесе" className={inputClass} />
+            <Field id="nl-title" label={t('ld.tema')}>
+              <input id="nl-title" name="title" maxLength={120} placeholder={t('ld.naprimerPodkastO')} className={inputClass} />
             </Field>
-            <Field id="nl-amount" label="Ожидаемая сумма, ₸">
+            <Field id="nl-amount" label={t('ld.ozhidaemayaSumma')}>
               <input id="nl-amount" name="expectedAmount" type="number" min={0} step={1} className={inputClass} />
             </Field>
-            <Field id="nl-next" label="Следующий контакт">
+            <Field id="nl-next" label={t('ld.sleduyuschiyKontakt')}>
               <input id="nl-next" name="nextContactAt" type="datetime-local" className={inputClass} />
             </Field>
-            <Field id="nl-assignee" label="Ответственный">
+            <Field id="nl-assignee" label={t('ld.otvetstvennyy')}>
               <select id="nl-assignee" name="assignedToId" defaultValue={user.id} className={inputClass}>
-                <option value="">Не назначен</option>
+                <option value="">{t('ld.neNaznachen')}</option>
                 {staff.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -229,12 +235,12 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
               </select>
             </Field>
             <div className="sm:col-span-2 lg:col-span-4">
-              <Field id="nl-notes" label="Заметки">
+              <Field id="nl-notes" label={t('ld.zametki')}>
                 <textarea id="nl-notes" name="notes" rows={2} maxLength={5000} className={inputClass} />
               </Field>
             </div>
             <div>
-              <SubmitButton>Создать лид</SubmitButton>
+              <SubmitButton>{t('ld.sozdatLid')}</SubmitButton>
             </div>
           </ActionForm>
         </section>

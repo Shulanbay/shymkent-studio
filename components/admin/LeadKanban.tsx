@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRef, useState, useTransition } from 'react';
 import type { ActionState } from '@/lib/admin/action-state';
+import { useAdminI18n } from '@/components/admin/i18n/AdminI18nProvider';
 
 export interface KanbanLead {
   id: string;
@@ -29,6 +30,7 @@ interface Props {
  * for keyboard and touch users.
  */
 export function LeadKanban({ columns, leads: initial, canManage, move }: Props) {
+  const { t, f: fmt, serverText } = useAdminI18n();
   const [leads, setLeads] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -51,7 +53,7 @@ export function LeadKanban({ columns, leads: initial, canManage, move }: Props) 
     startTransition(async () => {
       const result = await move({ leadId, status, lostReason });
       if (result.error) {
-        setError(result.error);
+        setError(serverText(result.error, result.errorKey, result.vars));
         setLeads((ls) => ls.map((l) => (l.id === leadId ? { ...l, status: previous } : l)));
       }
     });
@@ -65,7 +67,7 @@ export function LeadKanban({ columns, leads: initial, canManage, move }: Props) 
         </p>
       )}
       <p className="sr-only" aria-live="polite">
-        {pending ? 'Сохранение…' : ''}
+        {pending ? t('lk.sohranenie') : ''}
       </p>
       <div className="flex gap-3 overflow-x-auto pb-3">
         {columns.map((col) => {
@@ -105,17 +107,17 @@ export function LeadKanban({ columns, leads: initial, canManage, move }: Props) 
                     {lead.title && <p className="text-text-secondary">{lead.title}</p>}
                     <p className="text-xs text-text-secondary mt-1">
                       {lead.source}
-                      {lead.expectedAmount != null && ` · ${lead.expectedAmount.toLocaleString('ru-RU')} ₸`}
+                      {lead.expectedAmount != null && ` · ${fmt.money(lead.expectedAmount)}`}
                     </p>
                     {lead.nextContact && (
                       <p className={`text-xs mt-1 ${lead.overdue ? 'text-red-700 font-semibold' : 'text-text-secondary'}`}>
-                        Связаться: {lead.nextContact}
+                        {t('lk.contact', { d: lead.nextContact })}
                       </p>
                     )}
                     {lead.assignee && <p className="text-xs text-text-secondary">👤 {lead.assignee}</p>}
                     {canManage && (
                       <label className="block mt-2">
-                        <span className="sr-only">Переместить лид {lead.clientName}</span>
+                        <span className="sr-only">{t('lk.move', { name: lead.clientName })}</span>
                         <select
                           value={lead.status}
                           onChange={(e) => apply(lead.id, e.target.value)}
@@ -149,17 +151,17 @@ export function LeadKanban({ columns, leads: initial, canManage, move }: Props) 
             apply(lostFor.leadId, 'LOST', reason);
           }}
         >
-          <h2 className="text-lg font-bold mb-2">Причина отказа</h2>
+          <h2 className="text-lg font-bold mb-2">{t('lk.prichinaOtkaza')}</h2>
           <label htmlFor="lost-reason" className="text-sm text-text-secondary">
-            Обязательно (не короче 3 символов)
+            {t('lk.required')}
           </label>
           <textarea id="lost-reason" ref={reasonRef} required minLength={3} maxLength={500} rows={3} className="w-full border border-border-light rounded-xl p-2 mt-1 text-sm" />
           <div className="flex gap-2 justify-end mt-3">
             <button type="button" onClick={() => dialogRef.current?.close()} className="px-3 py-1.5 rounded-xl border border-border-light text-sm">
-              Отмена
+              {t('lk.otmena')}
             </button>
             <button type="submit" className="px-3 py-1.5 rounded-xl bg-brand-gradient text-on-brand text-sm font-semibold">
-              Сохранить
+              {t('lk.sohranit')}
             </button>
           </div>
         </form>

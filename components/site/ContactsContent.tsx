@@ -25,7 +25,7 @@ export function ContactsContent() {
 
   return (
     <div>
-      <section className="py-12 md:py-24 bg-bg-light">
+      <section data-analytics-section="contacts" className="py-12 md:py-24 bg-bg-light">
         <div className="container-max">
           <h1 className="mb-4">{t('contactsPage.title')}</h1>
           <p className="text-lg md:text-xl text-text-secondary mb-10 md:mb-12">{t('contactsPage.subtitle')}</p>

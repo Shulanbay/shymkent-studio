@@ -1,3 +1,5 @@
+import { LanguageSwitcher } from './i18n/LanguageSwitcher';
+
 /** Centered card used by the sign-in pages. */
 export function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -12,6 +14,9 @@ export function AuthShell({ title, children }: { title: string; children: React.
         <div className="bg-white rounded-card border border-border-light p-8">
           <h1 className="text-2xl font-bold mb-6">{title}</h1>
           {children}
+        </div>
+        <div className="mt-6 flex justify-center">
+          <LanguageSwitcher tone="light" />
         </div>
       </div>
     </div>

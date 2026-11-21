@@ -12,7 +12,7 @@ export function RoomsSection() {
   const rooms = ROOM_CONTENT.filter((room) => !catalog.live || catalog.rooms.some((r) => r.slug === room.slug));
 
   return (
-    <section id="rooms" className="py-20 md:py-32 bg-white" aria-labelledby="rooms-title">
+    <section data-analytics-section="rooms" id="rooms" className="py-20 md:py-32 bg-white" aria-labelledby="rooms-title">
       <div className="container-max">
         <div className="text-center mb-12 md:mb-16">
           <h2 id="rooms-title" className="mb-4 text-text-primary">
@@ -26,7 +26,7 @@ export function RoomsSection() {
             const capacity = catalog.rooms.find((r) => r.slug === room.slug)?.capacity ?? room.fallbackCapacity;
             const title = t(room.titleKey);
             return (
-              <article key={room.slug}>
+              <article data-analytics-view="service" data-analytics-id={room.slug} data-analytics-label={title} key={room.slug}>
                 <ImageSlider images={room.images} alt={title} className="h-64 mb-6 shadow-sm" sizes="(max-width: 768px) 100vw, 33vw" />
                 <h3 className="text-xl font-bold mb-2 text-text-primary">
                   <LocaleLink href={`/rooms/${room.slug}`} className="hover:text-brand-ink">

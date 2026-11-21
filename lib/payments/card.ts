@@ -289,8 +289,8 @@ export async function refundCardPayment(
         _sum: { amount: true },
       });
       const left = original.amount - (refunded._sum.amount ?? 0);
-      if (input.amount > left) throw new RuleError(`Можно вернуть не больше ${left} ₸ по этой оплате`);
-      if (input.amount > booking.paidAmount) throw new RuleError(`Нельзя вернуть больше оплаченного (оплачено ${booking.paidAmount} ₸)`);
+      if (input.amount > left) throw new RuleError('rule.cardRefundMax', { left });
+      if (input.amount > booking.paidAmount) throw new RuleError('rule.refundTooMuch', { paid: booking.paidAmount });
 
       try {
         await refundEpayPayment(config, original.providerTransactionId, input.amount, input.requestKey);

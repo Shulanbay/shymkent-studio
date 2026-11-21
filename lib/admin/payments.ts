@@ -127,7 +127,8 @@ export async function recordPayment(db: PrismaClient, actor: SessionUser, input:
       const paid = await netPaid(tx, booking.id);
       if (paid + data.amount > booking.totalAmount) {
         throw new RuleError(
-          `Оплата превышает стоимость заказа (осталось ${booking.totalAmount - paid} ₸). Сначала измените стоимость заказа с указанием причины.`,
+          'rule.paymentExceedsLeft',
+          { left: booking.totalAmount - paid },
         );
       }
     }
@@ -214,7 +215,7 @@ export async function refundPayment(db: PrismaClient, actor: SessionUser, input:
   return withRequestKey(db, data.requestKey, () => db.$transaction(async (tx) => {
     const booking = await lockBooking(tx, data.bookingId);
     const paid = await netPaid(tx, booking.id);
-    if (data.amount > paid) throw new RuleError(`Нельзя вернуть больше оплаченного (оплачено ${paid} ₸)`);
+    if (data.amount > paid) throw new RuleError('rule.refundTooMuch', { paid });
     const refund = await tx.payment.create({
       data: {
         bookingId: booking.id,

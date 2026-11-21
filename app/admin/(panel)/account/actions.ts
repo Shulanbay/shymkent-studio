@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { logActivity } from '@/lib/activity';
-import { actionError, type ActionState } from '@/lib/admin/action-state';
+import { actionError, errorState, okState, type ActionState } from '@/lib/admin/action-state';
 import { hashPassword, validatePasswordStrength, verifyPassword } from '@/lib/auth/password';
 import { AuthorizationError, getCurrentUser, readSessionToken } from '@/lib/auth/session';
 import { hashSessionToken } from '@/lib/auth/tokens';
@@ -31,7 +31,7 @@ export async function changeOwnPasswordAction(_prev: ActionState, formData: Form
     });
     const record = await prisma.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
     if (!(await verifyPassword(record?.passwordHash, data.currentPassword))) {
-      return { error: 'Текущий пароль указан неверно' };
+      return errorState('rule.pwWrong');
     }
     const passwordHash = await hashPassword(data.newPassword);
     const currentToken = await readSessionToken();
@@ -43,7 +43,7 @@ export async function changeOwnPasswordAction(_prev: ActionState, formData: Form
       });
       await logActivity(tx, { userId: user.id, entityType: 'User', entityId: user.id, action: 'user.password_change' });
     });
-    return { ok: true, message: 'Пароль изменён. Другие устройства отключены.' };
+    return okState('msg.pwChanged');
   } catch (error) {
     return actionError(error);
   }

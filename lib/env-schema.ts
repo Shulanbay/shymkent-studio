@@ -1,6 +1,8 @@
 // Environment validation. Pure module: used at server start (instrumentation.ts),
 // by `npm run env:check`, and by tests. Never prints secret values.
 
+import { ID_PATTERNS } from './analytics/config';
+
 export interface EnvReport {
   errors: string[];
   warnings: string[];
@@ -112,6 +114,26 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): EnvReport {
   const cardPayments = epayParts.length === 3;
   if (cardPayments && production && env.EPAY_MODE?.trim() !== 'production') {
     warnings.push('Halyk ePay runs in TEST mode (EPAY_MODE is not "production"): card payments are not real.');
+  }
+
+  // ─── Analytics / advertising (all optional) ─────────────────────────────────
+  for (const [key, re] of Object.entries(ID_PATTERNS)) {
+    if (filled(env[key]) && !re.test(env[key]!.trim())) errors.push(`${key} has an unexpected format (see .env.example / ANALYTICS_SETUP.md).`);
+  }
+  const needs: [string, string][] = [
+    ['META_CAPI_ACCESS_TOKEN', 'NEXT_PUBLIC_META_PIXEL_ID'],
+    ['TIKTOK_EVENTS_API_ACCESS_TOKEN', 'NEXT_PUBLIC_TIKTOK_PIXEL_ID'],
+    ['REDDIT_CONVERSIONS_ACCESS_TOKEN', 'NEXT_PUBLIC_REDDIT_PIXEL_ID'],
+    ['GA4_API_SECRET', 'NEXT_PUBLIC_GA4_MEASUREMENT_ID'],
+  ];
+  for (const [token, id] of needs) if (filled(env[token]) && !filled(env[id])) warnings.push(`${token} is set but ${id} is empty: server-side conversions for it are off.`);
+  const xKeys = ['X_ADS_CONSUMER_KEY', 'X_ADS_CONSUMER_SECRET', 'X_ADS_ACCESS_TOKEN', 'X_ADS_ACCESS_TOKEN_SECRET'].filter((k) => filled(env[k]));
+  if (xKeys.length > 0 && xKeys.length < 4) errors.push('X Conversion API is partly configured: set all four X_ADS_* keys (or none).');
+  for (const key of Object.keys(env)) {
+    if (/^NEXT_PUBLIC_.*(TOKEN|SECRET|PASSWORD)/.test(key) && filled(env[key])) errors.push(`${key}: secrets must never use the NEXT_PUBLIC_ prefix (it is sent to browsers).`);
+  }
+  if (production && (filled(env.META_TEST_EVENT_CODE) || filled(env.TIKTOK_TEST_EVENT_CODE) || filled(env.REDDIT_TEST_ID))) {
+    warnings.push('A test event code (META_TEST_EVENT_CODE / TIKTOK_TEST_EVENT_CODE / REDDIT_TEST_ID) is set: server conversions go to the test view, not to real reports. Remove it after testing.');
   }
 
   if (production && env.INTEGRATIONS_DRY_RUN === 'true') {

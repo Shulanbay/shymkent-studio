@@ -1,5 +1,6 @@
 'use client';
 
+import { ConsentSettingsLink } from '@/components/analytics/ConsentBanner';
 import { LocaleLink } from '@/components/LocaleLink';
 import { useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
@@ -102,6 +103,9 @@ export function Footer() {
                 <LocaleLink href="/terms" className={linkClass}>
                   {t('footer.terms')}
                 </LocaleLink>
+              </li>
+              <li>
+                <ConsentSettingsLink className={`${linkClass} text-left`} />
               </li>
               <li>
                 <LocaleLink href="/contacts" className={linkClass}>

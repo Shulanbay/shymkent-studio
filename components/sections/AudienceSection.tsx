@@ -8,7 +8,7 @@ const ITEMS = ['audience.a1', 'audience.a2', 'audience.a3', 'audience.a4', 'audi
 export function AudienceSection() {
   const { t } = useLanguage();
   return (
-    <section className="border-b border-border-light bg-bg-light py-10 md:py-12" aria-labelledby="audience-title">
+    <section data-analytics-section="audience" className="border-b border-border-light bg-bg-light py-10 md:py-12" aria-labelledby="audience-title">
       <div className="container-max">
         <h2 id="audience-title" className="mb-5 text-center text-xl font-bold tracking-normal text-text-primary sm:text-2xl">
           {t('audience.title')}

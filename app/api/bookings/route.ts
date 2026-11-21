@@ -7,6 +7,8 @@ import { scheduleOutboxProcessing } from '@/lib/outbox/schedule';
 import { guardPublicPost, publicError } from '@/lib/public/guard';
 import { publicBookingSchema } from '@/lib/public/schemas';
 import { log, requestIdOf } from '@/lib/log';
+import { attributionPayloadSchema } from '@/lib/analytics/attribution';
+import { recordRequestAttribution } from '@/lib/analytics/server/attribution-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +28,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await createPublicBooking(prisma, parsed.data);
-    scheduleOutboxProcessing(result.jobIds);
+    // Attribution and server-side conversions are saved after the booking itself and can never fail it.
+    const conversionJobs = result.created
+      ? await recordRequestAttribution(prisma, { bookingId: result.booking.id }, attributionPayloadSchema.parse(body.attribution))
+      : [];
+    scheduleOutboxProcessing([...result.jobIds, ...conversionJobs]);
     return NextResponse.json(
-      { ok: true, bookingNumber: result.bookingNumber, status: result.booking.status, duplicate: !result.created },
+      { ok: true, bookingNumber: result.bookingNumber, status: result.booking.status, total: result.booking.totalAmount, duplicate: !result.created },
       { status: result.created ? 201 : 200, headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {

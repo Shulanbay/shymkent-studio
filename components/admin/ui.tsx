@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getAdminI18n } from '@/lib/admin-i18n/server';
 
 export const inputClass =
   'w-full px-3 py-2 border border-border-light rounded-xl bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-strong disabled:bg-bg-light';
@@ -28,7 +29,7 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
 }
 
 /** Pagination links that keep the current filters. */
-export function Pagination({
+export async function Pagination({
   basePath,
   params,
   page,
@@ -41,6 +42,7 @@ export function Pagination({
   pages: number;
   total: number;
 }) {
+  const { t } = await getAdminI18n();
   const href = (p: number) => {
     const search = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v && k !== 'page') search.set(k, v);
@@ -49,12 +51,12 @@ export function Pagination({
     return qs ? `${basePath}?${qs}` : basePath;
   };
   return (
-    <nav aria-label="Страницы" className="flex flex-wrap items-center justify-between gap-3 text-sm">
-      <span className="text-text-secondary">Всего: {total}</span>
+    <nav aria-label={t('common.pages')} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <span className="text-text-secondary">{t('common.total', { n: total })}</span>
       <div className="flex items-center gap-2">
         {page > 1 ? (
           <Link href={href(page - 1)} className={linkButtonClass} rel="prev">
-            ← Назад
+            {t('common.prev')}
           </Link>
         ) : null}
         <span className="text-text-secondary">
@@ -62,7 +64,7 @@ export function Pagination({
         </span>
         {page < pages ? (
           <Link href={href(page + 1)} className={linkButtonClass} rel="next">
-            Вперёд →
+            {t('common.next')}
           </Link>
         ) : null}
       </div>

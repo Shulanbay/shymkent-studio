@@ -12,7 +12,7 @@ export function ReviewsSection() {
   const reviews = publishedReviews();
   if (reviews.length === 0) return null;
   return (
-    <section className="bg-bg-light py-20 md:py-28" aria-labelledby="reviews-title">
+    <section data-analytics-section="reviews" className="bg-bg-light py-20 md:py-28" aria-labelledby="reviews-title">
       <div className="container-max">
         <h2 id="reviews-title" className="mb-12 text-center text-text-primary">
           {t('reviews.title')}
