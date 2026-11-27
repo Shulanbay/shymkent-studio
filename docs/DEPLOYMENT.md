@@ -58,8 +58,8 @@ Seed идемпотентен: существующие комнаты, тари
 
 1. Импортируйте репозиторий в Vercel (Framework: Next.js, команды по умолчанию: `npm install`, `npm run build`).
 2. Добавьте переменные из раздела 2 (Environment: Production).
-3. `vercel.json` уже содержит cron: `/api/cron/outbox` каждые 5 минут. Vercel сам передаёт `Authorization: Bearer $CRON_SECRET`.
-   - Cron чаще раза в день доступен на тарифе **Pro**. На Hobby удалите блок `crons` и настройте внешний планировщик (cron-job.org, GitHub Actions, UptimeRobot) с запросом раз в 1–5 минут:
+3. `vercel.json` уже содержит cron: `/api/cron/outbox` раз в час (чаще не нужно: новые задачи выполняются сразу, а частые запуски не дают базе Neon засыпать и расходуют квоту). Vercel сам передаёт `Authorization: Bearer $CRON_SECRET`.
+   - Cron чаще раза в день доступен на тарифе **Pro**. На Hobby удалите блок `crons` и настройте внешний планировщик (cron-job.org, GitHub Actions, UptimeRobot) с запросом раз в час:
      `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://shymkent.studio/api/cron/outbox`
 4. Регион функций — `fra1` (ближайший к Казахстану). Размещайте базу в том же регионе.
 5. Домен: Vercel → Settings → Domains → `shymkent.studio` и `www.shymkent.studio` (редирект на основной). В DNS добавьте записи, которые покажет Vercel. HTTPS выдаётся автоматически.
@@ -107,7 +107,7 @@ docker run -d --name worker --restart unless-stopped --env-file /etc/shymkent/.e
 
 ## 8. Мониторинг
 
-- **Uptime:** внешний монитор (UptimeRobot, Better Stack) на `/api/health` раз в минуту и на `/api/ready` раз в 5 минут, уведомления в Telegram или email.
+- **Uptime:** внешний монитор (UptimeRobot, Better Stack) на `/api/health` раз в минуту (не трогает базу) и на `/api/ready` не чаще раза в час (`/api/ready` обращается к базе и будит Neon), уведомления в Telegram или email.
 - **Логи:** JSON-строки с `requestId` (тот же id в заголовке ответа `X-Request-Id`). Персональные данные вычищаются. Vercel → Logs или `docker logs web`. Ищите `level":"error"` и `outbox.job.failed`.
 - **Очередь:** CRM → «Интеграции» → блок «Состояние системы». Там видно, если cron или воркер не работают больше 10 минут.
 - **Sentry (необязательно):** если нужен сбор ошибок фронтенда, установите `@sentry/nextjs` и выполните `npx @sentry/wizard -i nextjs`. DSN укажите только в переменных хостинга. По умолчанию Sentry не подключён и не требуется.
