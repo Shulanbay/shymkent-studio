@@ -14,8 +14,12 @@ export const maxDuration = 60;
 const noStore = { 'Cache-Control': 'no-store' };
 
 // Processes due outbox jobs (including stuck PROCESSING jobs after a worker
-// crash) and cleans up old completed jobs. Call every minute from a scheduler
-// with `Authorization: Bearer $CRON_SECRET`. Without the secret it answers 404.
+// crash) and cleans up old completed jobs. Vercel calls it once an hour
+// (vercel.json) with `Authorization: Bearer $CRON_SECRET`; without the secret it
+// answers 404. New jobs are processed right after the request that creates them,
+// so this run only retries failures and sends due reminders. Hourly (not every
+// few minutes) lets the Neon database sleep between runs: a database woken every
+// 5 minutes never suspends and uses up the free plan's monthly compute quota.
 async function handle(request: NextRequest) {
   if (!isAuthorizedCron(request.headers.get('authorization'), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404, headers: noStore });
