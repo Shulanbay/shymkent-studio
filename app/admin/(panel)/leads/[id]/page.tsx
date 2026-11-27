@@ -14,6 +14,7 @@ import { utcToZoned } from '@/lib/time';
 import { moveLeadFormAction, updateLeadAction } from '../actions';
 import { labelOf } from '@/lib/admin-i18n/labels';
 import { getAdminI18n } from '@/lib/admin-i18n/server';
+import { isMessageKey } from '@/lib/admin-i18n';
 
 export async function generateMetadata() {
   const { t } = await getAdminI18n();
@@ -36,8 +37,9 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
     include: {
       client: true,
       assignedTo: { select: { name: true } },
-      booking: { select: { id: true, bookingNumber: true, status: true } },
-      tourRequest: { select: { id: true, requestNumber: true, status: true, scheduledAt: true } },
+      booking: { select: { id: true, bookingNumber: true, status: true, attribution: true } },
+      tourRequest: { select: { id: true, requestNumber: true, status: true, scheduledAt: true, attribution: true } },
+      attribution: true,
     },
   });
   if (!lead) notFound();
@@ -50,6 +52,12 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
       include: { user: { select: { name: true } } },
     }),
   ]);
+
+  // Ad source of the request: the landing form itself, or the linked booking / tour request.
+  const attr = lead.attribution ?? lead.booking?.attribution ?? lead.tourRequest?.attribution ?? null;
+  const clickIds = attr && attr.clickIds && typeof attr.clickIds === 'object' && !Array.isArray(attr.clickIds) ? Object.entries(attr.clickIds as Record<string, unknown>).filter(([, v]) => typeof v === 'string') : [];
+  const canSeeAnalytics = hasPermission(user.role, 'analytics:view');
+  const named = (group: 'platform' | 'channel', v: string) => (isMessageKey(`${group}.${v}`) ? t(`${group}.${v}` as Parameters<typeof t>[0]) : v);
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -169,6 +177,75 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
               )}
             </div>
           </section>
+          {attr && (
+            <section className={cardClass} aria-labelledby="attr-h">
+              <h2 id="attr-h" className="text-lg font-bold mb-2">
+                {t('ldd.attribution')}
+              </h2>
+              <dl className="text-sm space-y-1" data-testid="lead-attribution">
+                <div>
+                  <dt className="inline text-text-secondary">{t('ldd.attr.channel')}: </dt>
+                  <dd className="inline">
+                    {named('platform', attr.platform)} · {named('channel', attr.channel)}
+                  </dd>
+                </div>
+                {(attr.source || attr.medium) && (
+                  <div>
+                    <dt className="inline text-text-secondary">utm_source / utm_medium: </dt>
+                    <dd className="inline break-all">
+                      {attr.source ?? '—'} / {attr.medium ?? '—'}
+                    </dd>
+                  </div>
+                )}
+                {attr.campaign && (
+                  <div>
+                    <dt className="inline text-text-secondary">utm_campaign: </dt>
+                    <dd className="inline break-all">{attr.campaign}</dd>
+                  </div>
+                )}
+                {(attr.content || attr.term) && (
+                  <div>
+                    <dt className="inline text-text-secondary">utm_content / utm_term: </dt>
+                    <dd className="inline break-all">
+                      {attr.content ?? '—'} / {attr.term ?? '—'}
+                    </dd>
+                  </div>
+                )}
+                {attr.landingSlug && (
+                  <div>
+                    <dt className="inline text-text-secondary">{t('ar.landing')}: </dt>
+                    <dd className="inline">/{attr.landingSlug}</dd>
+                  </div>
+                )}
+                {attr.landingPath && (
+                  <div>
+                    <dt className="inline text-text-secondary">{t('ar.journey.landing')}: </dt>
+                    <dd className="inline break-all">{attr.landingPath}</dd>
+                  </div>
+                )}
+                {attr.firstPlatform && (
+                  <div>
+                    <dt className="inline text-text-secondary">{t('ar.firstSource')}: </dt>
+                    <dd className="inline">
+                      {named('platform', attr.firstPlatform)}
+                      {attr.firstCampaign ? ` · ${attr.firstCampaign}` : ''}
+                    </dd>
+                  </div>
+                )}
+                {clickIds.length > 0 && (
+                  <div>
+                    <dt className="inline text-text-secondary">Click ID: </dt>
+                    <dd className="inline font-mono text-xs break-all">{clickIds.map(([k]) => k).join(', ')}</dd>
+                  </div>
+                )}
+              </dl>
+              {canSeeAnalytics && attr.visitorId && (
+                <Link href={`/admin/analytics/visitors/${attr.visitorId}`} className={`${linkButtonClass} mt-3`}>
+                  {t('ldd.attr.journey')}
+                </Link>
+              )}
+            </section>
+          )}
           <section className={cardClass} aria-labelledby="links-h">
             <h2 id="links-h" className="text-lg font-bold mb-2">
               {t('ldd.svyazi')}

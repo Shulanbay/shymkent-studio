@@ -173,7 +173,7 @@ describe('configuration', () => {
     expect(c.googleAds).toEqual({ id: 'AW-123456789', labels: { BOOKING: 'AbCdEfGh123' }, enhancedConversions: false });
     expect(c.x).toEqual({ pixelId: 'oka17', events: { PURCHASE: 'tw-oka17-oka18' } });
     expect(publicAnalyticsConfig({ NEXT_PUBLIC_GTM_ID: 'UA-1234', NEXT_PUBLIC_META_PIXEL_ID: 'abc' })).toMatchObject({ gtmId: null, metaPixelId: null });
-    expect(cspGroups(publicAnalyticsConfig({}))).toEqual({ google: false, meta: false, tiktok: false, reddit: false, x: false });
+    expect(cspGroups(publicAnalyticsConfig({}))).toEqual({ google: false, meta: false, tiktok: false, reddit: false, x: false, pinterest: false });
   });
 
   it('server platforms need both the pixel id and the token', () => {

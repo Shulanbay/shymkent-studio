@@ -34,10 +34,17 @@ export const EVENT_NAMES = [
   'view_gallery',
   'play_video',
   'scroll_depth',
+  'click_telegram',
+  // First-party only (CRM dashboard), never sent to ad platforms or GA4:
+  'cta_impression',
+  'page_engagement',
 ] as const;
 export type AnalyticsEventName = (typeof EVENT_NAMES)[number];
 
 /** Sent only by the server (outbox), when the studio confirms a booking in the CRM. */
+/** Measured for the CRM dashboard only (button CTR, reading time); not forwarded to any vendor. */
+export const INTERNAL_EVENTS: ReadonlySet<string> = new Set(['cta_impression', 'page_engagement']);
+
 export const SERVER_EVENT_NAMES = ['generate_lead', 'booking_completed', 'booking_confirmed'] as const;
 export type ServerEventName = (typeof SERVER_EVENT_NAMES)[number];
 
@@ -64,6 +71,8 @@ export interface EventParams {
   booking_time?: string;
   duration_minutes?: number;
   participants?: number;
+  /** Stable id of a button (data-analytics-id or derived from its place and text) — CTR per button. */
+  button_id?: string;
   button_name?: string;
   button_location?: string;
   link_domain?: string;
@@ -72,6 +81,9 @@ export interface EventParams {
   video_id?: string;
   video_title?: string;
   percent_scrolled?: number;
+  /** Seconds the page was visible (page_engagement). */
+  engaged_seconds?: number;
+  landing_slug?: string;
   value?: number;
   currency?: 'KZT';
   traffic_source?: string;
@@ -98,6 +110,7 @@ const PARAM_RULES: Record<EventParamKey, Rule> = {
   booking_time: 'slug',
   duration_minutes: 'int',
   participants: 'int',
+  button_id: 'slug',
   button_name: 'text',
   button_location: 'slug',
   link_domain: 'slug',
@@ -106,6 +119,8 @@ const PARAM_RULES: Record<EventParamKey, Rule> = {
   video_id: 'slug',
   video_title: 'text',
   percent_scrolled: 'int',
+  engaged_seconds: 'int',
+  landing_slug: 'slug',
   value: 'money',
   currency: 'slug',
   traffic_source: 'slug',
@@ -165,7 +180,7 @@ export function sanitizeParams(input: Record<string, unknown> | undefined | null
 
 // ─── Platform mapping ────────────────────────────────────────────────────────
 
-export type PlatformId = 'gtm' | 'ga4' | 'google_ads' | 'meta' | 'tiktok' | 'reddit' | 'x';
+export type PlatformId = 'gtm' | 'ga4' | 'google_ads' | 'meta' | 'tiktok' | 'reddit' | 'pinterest' | 'x';
 export type ConsentCategory = 'analytics' | 'advertising';
 
 /** Which consent category each platform needs before its script may load. */
@@ -176,6 +191,7 @@ export const PLATFORM_CATEGORY: Record<PlatformId, ConsentCategory> = {
   meta: 'advertising',
   tiktok: 'advertising',
   reddit: 'advertising',
+  pinterest: 'advertising',
   x: 'advertising',
 };
 
@@ -183,9 +199,10 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
   gtm: 'Google Tag Manager',
   ga4: 'Google Analytics 4',
   google_ads: 'Google Ads',
-  meta: 'Meta Pixel (Facebook / Instagram)',
+  meta: 'Meta Pixel (Facebook / Instagram / Threads)',
   tiktok: 'TikTok Pixel',
   reddit: 'Reddit Pixel',
+  pinterest: 'Pinterest Tag',
   x: 'X Pixel',
 };
 
@@ -208,6 +225,7 @@ export const META_EVENTS: Partial<Record<AnyEvent, MetaMapping>> = {
   click_email: { event: 'Contact' },
   click_whatsapp: { event: 'Contact' },
   click_instagram: { event: 'Contact' },
+  click_telegram: { event: 'Contact' },
   click_map: { event: 'FindLocation' },
   begin_booking: { event: 'InitiateCheckout' },
   generate_lead: { event: 'Lead' },
@@ -254,6 +272,18 @@ export const REDDIT_EVENTS: Partial<Record<AnyEvent, RedditMapping>> = {
 export function redditApiType(m: RedditMapping): string {
   return m.event.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
 }
+
+/** Pinterest standard events (Tag: pintrk('track', name); Conversions API uses the same names). */
+export const PINTEREST_EVENTS: Partial<Record<AnyEvent, string>> = {
+  page_view: 'pagevisit',
+  view_service: 'viewcategory',
+  view_package: 'viewcategory',
+  play_video: 'watchvideo',
+  begin_booking: 'addtocart',
+  generate_lead: 'lead',
+  booking_completed: 'lead',
+  booking_confirmed: 'checkout',
+};
 
 /** X conversion events are created in Events Manager; each has its own id (env, see ANALYTICS_SETUP.md). */
 export type XEventKey = 'VIEW_CONTENT' | 'CTA' | 'CONTACT' | 'LEAD' | 'BEGIN_BOOKING' | 'BOOKING' | 'PURCHASE';

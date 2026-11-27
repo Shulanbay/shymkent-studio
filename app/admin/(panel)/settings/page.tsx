@@ -203,6 +203,7 @@ export default async function SettingsPage(props: { searchParams: Promise<{ goog
               ['phone', t('st.telefonDlyaPokaza'), contacts.phone, 'tel'],
               ['whatsapp', t('st.whatsappTsifryS'), contacts.whatsapp, 'text'],
               ['instagram', t('st.instagramImyaAkkaunta'), contacts.instagram, 'text'],
+              ['telegram', t('st.telegram'), contacts.telegram ?? '', 'text'],
               ['city', t('st.gorod'), contacts.city, 'text'],
               ['address', t('st.adresNaRusskom'), contacts.address, 'text'],
               ['addressKk', t('st.adresNaKazahskom'), contacts.addressKk, 'text'],

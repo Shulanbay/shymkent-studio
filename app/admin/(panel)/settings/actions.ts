@@ -130,6 +130,11 @@ export async function updateContactsAction(_prev: ActionState, f: FormData): Pro
         .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
         .replace(/^@/, '')
         .replace(/\/+$/, ''),
+      telegram: field(f, 'telegram')
+        .trim()
+        .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '')
+        .replace(/^@/, '')
+        .replace(/\/+$/, ''),
       city: field(f, 'city'),
       address: field(f, 'address'),
       addressKk: field(f, 'addressKk'),

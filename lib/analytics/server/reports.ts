@@ -43,7 +43,7 @@ function itemParts(f: AnalyticsFilters): { kind: 'pkg' | 'room'; slug: string } 
 }
 
 /** WHERE for AnalyticsSession s. */
-function sessionWhere(p: Period, f: AnalyticsFilters): Prisma.Sql {
+export function sessionWhere(p: Period, f: AnalyticsFilters): Prisma.Sql {
   const parts: Prisma.Sql[] = [Prisma.sql`s."startedAt" >= ${p.from} AND s."startedAt" < ${p.to}`];
   if (f.platform) parts.push(Prisma.sql`s."platform" = ${f.platform}`);
   if (f.campaign) parts.push(Prisma.sql`s."campaign" = ${f.campaign}`);

@@ -68,6 +68,14 @@ export function Footer() {
                   {contacts.email}
                 </a>
               </li>
+              {contacts.telegram && (
+                <li>
+                  <a href={`https://t.me/${contacts.telegram}`} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                    Telegram
+                    <span className="sr-only"> {t('common.opensInNewTab')}</span>
+                  </a>
+                </li>
+              )}
               {contacts.instagram && (
                 <li>
                   <a href={`https://instagram.com/${contacts.instagram}`} target="_blank" rel="noopener noreferrer" className={linkClass}>

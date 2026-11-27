@@ -105,6 +105,21 @@ export function tourAdminEmail(d: TourEmailData): RenderedEmail {
   };
 }
 
+export function landingLeadAdminEmail(d: { landing: string; clientName: string; clientPhone: string; clientEmail: string | null; comment: string | null; crmUrl: string }): RenderedEmail {
+  const items: Rows = [
+    ['Лендинг', d.landing],
+    ['Клиент', d.clientName],
+    ['Телефон', d.clientPhone],
+    ...(d.clientEmail ? ([['Email', d.clientEmail]] as Rows) : []),
+    ...(d.comment ? ([['Комментарий', d.comment]] as Rows) : []),
+  ];
+  return {
+    subject: oneLine(`Заявка с лендинга «${d.landing}»: ${d.clientName}`),
+    html: layout(`<h2>Новая заявка с лендинга</h2>${rows(items)}<p><a href="${escapeHtml(d.crmUrl)}">Открыть лид в CRM</a></p>`),
+    text: `Новая заявка с лендинга\n\n${textRows(items)}\n\nCRM: ${d.crmUrl}`,
+  };
+}
+
 // ─── Client lifecycle emails ──────────────────────────────────────────────────
 
 export type ClientEmailKind =

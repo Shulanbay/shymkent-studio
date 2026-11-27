@@ -11,10 +11,11 @@ import { analytics } from './dict/analytics';
 import { common } from './dict/common';
 import { crm } from './dict/crm';
 import { labels } from './dict/labels';
+import { marketing } from './dict/marketing';
 import { rules } from './dict/rules';
 import { settings } from './dict/settings';
 
-export const DICTIONARY = { ...common, ...analytics, ...labels, ...rules, ...crm, ...settings } satisfies Record<string, Entry>;
+export const DICTIONARY = { ...common, ...analytics, ...labels, ...rules, ...crm, ...settings, ...marketing } satisfies Record<string, Entry>;
 export type MessageKey = keyof typeof DICTIONARY;
 export type Vars = Record<string, string | number>;
 export type Translate = (key: MessageKey, vars?: Vars) => string;

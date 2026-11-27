@@ -96,7 +96,7 @@ describe('client lifecycle emails', () => {
       time: '12:00–13:00',
       total: 40_000,
       linkUrl: 'https://pay.kaspi.kz/x?a=1&b=2',
-      contacts: { studioName: 'SHYMKENT STUDIO', email: 'hello@example.test', phone: '+7 700 000 00 00', whatsapp: '77000000000', instagram: 'studio', city: 'Шымкент', address: '', addressKk: '', mapUrl: '', openingDate: '' },
+      contacts: { studioName: 'SHYMKENT STUDIO', email: 'hello@example.test', phone: '+7 700 000 00 00', whatsapp: '77000000000', instagram: 'studio', telegram: '', city: 'Шымкент', address: '', addressKk: '', mapUrl: '', openingDate: '' },
     });
     expect(email.subject).not.toMatch(/[\r\n]/);
     expect(email.html).not.toContain('<img');

@@ -13,7 +13,7 @@ import { createBrowserAdapters, updateGoogleConsent, type BrowserAdapter, type T
 import { touchFromLanding, nextLastTouch, type AttributionPayload, type ClickIds, type Touch } from './attribution';
 import { CONSENT_COOKIE, CONSENT_MAX_AGE_DAYS, parseConsent, serializeConsent, type ConsentState } from './consent';
 import type { PublicAnalyticsConfig } from './config';
-import { sanitizeParams, type AnalyticsEventName, type EventParams, type PlatformId } from './events';
+import { INTERNAL_EVENTS, sanitizeParams, type AnalyticsEventName, type EventParams, type PlatformId } from './events';
 
 const KEYS = {
   visitTouch: 'ss_touch',
@@ -134,7 +134,7 @@ export function onConsentChange(listener: (c: ConsentState | null) => void): () 
   return () => state.listeners.delete(listener);
 }
 
-const VENDOR_COOKIES = /^(_ga|_gid|_gat|_gcl_|_fbp|_fbc|_ttp|_tt_|_rdt_|_twclid|muc_ads|personalization_id)/;
+const VENDOR_COOKIES = /^(_ga|_gid|_gat|_gcl_|_fbp|_fbc|_ttp|_tt_|_rdt_|_twclid|_epik|_pin_unauth|_pinterest_ct|muc_ads|personalization_id|__oppref)/;
 
 function clearVendorCookies() {
   const host = location.hostname;
@@ -175,6 +175,7 @@ export function setConsent(choice: { analytics: boolean; advertising: boolean })
     return;
   }
   loadAllowedAdapters();
+  runAllowedSnippets();
   const replay = state.pending.splice(0);
   for (const e of replay) dispatch(e, true);
 }
@@ -204,7 +205,7 @@ function loadAllowedAdapters() {
 // ─── Attribution ─────────────────────────────────────────────────────────────
 
 function captureLanding() {
-  const landing = touchFromLanding(new URL(location.href), document.referrer || null, location.hostname);
+  const landing = touchFromLanding(new URL(location.href), document.referrer || null, location.hostname, new Date(), state.config?.extraClickParams ?? []);
   if (!landing) return;
   // A reload / bookmark within the same visit (no referrer) is not a new source.
   const previous = getJson<Touch>('session', KEYS.visitTouch);
@@ -257,7 +258,8 @@ export function attributionPayload(eventId?: string): AttributionPayload {
   if (c?.advertising) {
     const stored = getJson<{ at: number; ids: ClickIds }>('local', KEYS.clickIds);
     const fresh = stored && Date.now() - stored.at < CLICK_ID_DAYS * 86_400_000 ? stored.ids : {};
-    const ids = { ...fresh, ...(getJson<ClickIds>('session', 'ss_cids_pending') ?? {}) };
+    const merged = { ...fresh, ...(getJson<ClickIds>('session', 'ss_cids_pending') ?? {}) };
+    const ids = Object.fromEntries(Object.entries(merged).filter((e): e is [string, string] => typeof e[1] === 'string'));
     if (Object.keys(ids).length) payload.clickIds = ids;
     const ga = readCookie('_ga')?.match(/^GA\d\.\d\.(\d+\.\d+)$/)?.[1];
     const browserIds: NonNullable<AttributionPayload['browserIds']> = { userAgent: navigator.userAgent.slice(0, 400) };
@@ -268,6 +270,8 @@ export function attributionPayload(eventId?: string): AttributionPayload {
     if (fbc) browserIds.fbc = fbc;
     const ttp = readCookie('_ttp');
     if (ttp) browserIds.ttp = ttp;
+    const epik = readCookie('_epik') ?? ids.epik;
+    if (epik) browserIds.epik = epik;
     payload.browserIds = browserIds;
   } else if (c?.analytics) {
     const ga = readCookie('_ga')?.match(/^GA\d\.\d\.(\d+\.\d+)$/)?.[1];
@@ -364,7 +368,8 @@ function debugLog(kind: string, data: Record<string, unknown>) {
 
 function dispatch(e: TrackedEvent, replay = false) {
   const sentTo: string[] = [];
-  for (const a of state.adapters) {
+  // Impressions and reading time stay first-party (CRM dashboard only).
+  for (const a of INTERNAL_EVENTS.has(e.name) ? [] : state.adapters) {
     if (!state.loaded.has(a.id) || !allowed(a)) continue;
     try {
       a.track(e);
@@ -453,6 +458,7 @@ export function initAnalytics(config: PublicAnalyticsConfig, locale: string) {
   captureLanding();
   persistClickIds();
   loadAllowedAdapters();
+  runAllowedSnippets();
   addEventListener('pagehide', () => flush(true));
   addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush(true);
@@ -469,6 +475,58 @@ export function analyticsSnapshot() {
     platforms: state.adapters.map((a) => ({ id: a.id, category: a.category, loaded: state.loaded.has(a.id), ready: state.loaded.has(a.id) && a.ready() })),
     pending: state.pending.length,
   };
+}
+
+// ─── Snippets from the CRM (Пиксели и коды, landing pages) ───────────────────
+
+interface Snippet {
+  id: string;
+  placement: 'head' | 'body';
+  category: 'necessary' | 'analytics' | 'advertising';
+  code: string;
+}
+const snippetQueue = new Map<string, Snippet>();
+const injected = new Set<string>();
+
+function snippetAllowed(s: Snippet): boolean {
+  if (s.category === 'necessary') return true;
+  const c = state.consent;
+  return s.category === 'analytics' ? Boolean(c?.analytics) : Boolean(c?.advertising);
+}
+
+/** Inserts the HTML of a snippet; <script> tags are recreated so the browser runs them. <noscript> parts are skipped (they would bypass consent). */
+function injectSnippet(s: Snippet) {
+  if (injected.has(s.id)) return;
+  injected.add(s.id);
+  const template = document.createElement('template');
+  template.innerHTML = s.code;
+  const target = s.placement === 'head' ? document.head : document.body;
+  for (const node of Array.from(template.content.childNodes)) {
+    if (node.nodeName === 'NOSCRIPT') continue;
+    if (node.nodeName === 'SCRIPT') {
+      const old = node as HTMLScriptElement;
+      const el = document.createElement('script');
+      for (const attr of Array.from(old.attributes)) el.setAttribute(attr.name, attr.value);
+      el.text = old.text;
+      el.setAttribute('data-ss-snippet', s.id);
+      target.appendChild(el);
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      (node as Element).setAttribute('data-ss-snippet', s.id);
+      target.appendChild(node);
+    }
+  }
+  debugLog('snippet', { id: s.id, placement: s.placement, category: s.category });
+}
+
+function runAllowedSnippets() {
+  for (const s of snippetQueue.values()) if (snippetAllowed(s)) injectSnippet(s);
+}
+
+/** Registers snippets (global ones from the layout, page ones from a landing page). Safe to call repeatedly. */
+export function registerSnippets(list: Snippet[]) {
+  if (typeof window === 'undefined') return;
+  for (const s of list) if (s.code?.trim()) snippetQueue.set(s.id, s);
+  if (state.initialized) runAllowedSnippets();
 }
 
 export const CONSENT_SETTINGS_EVENT = 'ss:open-consent-settings';

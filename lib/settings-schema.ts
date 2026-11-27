@@ -80,6 +80,8 @@ export const studioContactsSchema = z.object({
   phone: z.string().trim().min(5).max(32),
   whatsapp: z.string().trim().regex(/^\d{10,15}$/, 'WhatsApp: только цифры с кодом страны, например 77777030501'),
   instagram: z.string().trim().regex(/^[A-Za-z0-9._]{0,30}$/, 'Instagram: только имя аккаунта, без @ и ссылки'),
+  /** Telegram username without @ (empty = no Telegram link on the site). */
+  telegram: z.string().trim().regex(/^([A-Za-z0-9_]{5,32})?$/, 'Telegram: имя пользователя без @, 5–32 символа').default(''),
   city: z.string().trim().max(100),
   /** Street address in Russian (also used when no Kazakh version is set). */
   address: z.string().trim().max(200),
@@ -98,6 +100,7 @@ export const DEFAULT_STUDIO_CONTACTS: StudioContacts = {
   phone: '+7 777 703 05 01',
   whatsapp: '77777030501',
   instagram: 'shymkent.studio',
+  telegram: '',
   city: 'Шымкент',
   // Full address confirmed by the owner (2026-09).
   address: 'Каратауский район, ул. Сейдоллы Байтерекова, 85, кв. 28, ЖК «Байтерек»',

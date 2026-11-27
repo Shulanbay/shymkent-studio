@@ -9,6 +9,7 @@ import type { PublicAnalyticsConfig } from './config';
 import {
   GOOGLE_ADS_EVENTS,
   META_EVENTS,
+  PINTEREST_EVENTS,
   PLATFORM_CATEGORY,
   REDDIT_EVENTS,
   TIKTOK_EVENTS,
@@ -49,6 +50,7 @@ type W = Window & {
   TiktokAnalyticsObject?: string;
   rdt?: Fn & { callQueue?: unknown[]; sendEvent?: Fn };
   twq?: Fn & { exe?: Fn; queue?: unknown[]; version?: string };
+  pintrk?: Fn & { queue?: unknown[]; version?: string };
 };
 const w = () => window as W;
 
@@ -278,6 +280,42 @@ function redditAdapter(pixelId: string): BrowserAdapter {
   };
 }
 
+// ─── Pinterest Tag ───────────────────────────────────────────────────────────
+
+function pinterestAdapter(tagId: string): BrowserAdapter {
+  return {
+    id: 'pinterest',
+    category: PLATFORM_CATEGORY.pinterest,
+    load() {
+      const win = w();
+      if (!win.pintrk) {
+        const p = function (...args: unknown[]) {
+          p.queue!.push(args);
+        } as NonNullable<W['pintrk']>;
+        p.queue = [];
+        p.version = '3.0';
+        win.pintrk = p;
+        injectScript('https://s.pinimg.com/ct/core.js', 'ss-pinterest-js');
+      }
+      win.pintrk!('load', tagId);
+    },
+    track(e) {
+      const name = PINTEREST_EVENTS[e.name];
+      const pintrk = w().pintrk;
+      if (!pintrk) return;
+      if (e.name === 'page_view') pintrk('page');
+      if (!name) return;
+      pintrk('track', name, {
+        event_id: e.eventId,
+        ...(e.params.value !== undefined ? { value: e.params.value, currency: e.params.currency ?? 'KZT' } : {}),
+        ...(e.params.booking_id ? { order_id: e.params.booking_id } : {}),
+        ...(contentId(e.params) ? { line_items: [{ product_id: contentId(e.params), product_name: contentName(e.params) }] } : {}),
+      });
+    },
+    ready: () => typeof w().pintrk === 'function',
+  };
+}
+
 // ─── X (Twitter) Pixel ───────────────────────────────────────────────────────
 
 function xAdapter(x: NonNullable<PublicAnalyticsConfig['x']>): BrowserAdapter {
@@ -321,6 +359,7 @@ export function createBrowserAdapters(config: PublicAnalyticsConfig): BrowserAda
   if (config.metaPixelId) list.push(metaAdapter(config.metaPixelId));
   if (config.tiktokPixelId) list.push(tiktokAdapter(config.tiktokPixelId));
   if (config.redditPixelId) list.push(redditAdapter(config.redditPixelId));
+  if (config.pinterestTagId) list.push(pinterestAdapter(config.pinterestTagId));
   if (config.x) list.push(xAdapter(config.x));
   return list;
 }

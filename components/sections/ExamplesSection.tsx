@@ -14,7 +14,7 @@ const EXAMPLES = [
  * Click-to-load YouTube: nothing is requested from YouTube until the visitor
  * presses play (faster first load, no third-party cookies before consent).
  */
-function LiteYouTube({ videoId, title }: { videoId: string; title: string }) {
+export function LiteYouTube({ videoId, title }: { videoId: string; title: string }) {
   const { t } = useLanguage();
   const [active, setActive] = useState(false);
   if (active) {

@@ -6,6 +6,7 @@ import { getIntegrationConfig } from '@/lib/integrations/config';
 import {
   bookingAdminEmail,
   clientEmail,
+  landingLeadAdminEmail,
   tourAdminEmail,
   type BookingEmailData,
   type ClientEmailKind,
@@ -276,6 +277,22 @@ const handlers: Record<JobType, JobHandler> = {
     });
     if (tour.googleCalendarEventId !== eventId) await db.tourRequest.update({ where: { id: tour.id }, data: { googleCalendarEventId: eventId } });
     return eventId;
+  },
+
+  async 'lead.admin_email'(db, job, t) {
+    const lead = await db.lead.findUnique({ where: { id: job.entityId }, include: { client: true, attribution: { select: { landingSlug: true } } } });
+    if (!lead) return;
+    return t.sendEmail({
+      to: requireAdminEmail(),
+      ...landingLeadAdminEmail({
+        landing: lead.title ?? lead.attribution?.landingSlug ?? '—',
+        clientName: lead.client.name,
+        clientPhone: formatKzPhone(lead.client.normalizedPhone),
+        clientEmail: lead.client.email,
+        comment: lead.notes,
+        crmUrl: `${getSiteUrl()}/admin/leads/${lead.id}`,
+      }),
+    });
   },
 
   // Server-side ad conversion (Meta CAPI, TikTok Events API, Reddit CAPI, X, GA4 Measurement Protocol).

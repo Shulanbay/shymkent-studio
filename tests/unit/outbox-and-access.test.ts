@@ -76,27 +76,27 @@ describe('public booking validation', () => {
   });
 });
 
-describe('middleware (unauthenticated access)', () => {
+describe('middleware (unauthenticated access)', async () => {
   const req = (path: string, cookie?: string) =>
     new NextRequest(`http://localhost:3000${path}`, { headers: cookie ? { cookie } : {} });
 
-  it('redirects /admin pages to the login page, keeping the target', () => {
-    const res = middleware(req('/admin/bookings?status=NEW'));
+  it('redirects /admin pages to the login page, keeping the target', async () => {
+    const res = await middleware(req('/admin/bookings?status=NEW'));
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toBe('http://localhost:3000/admin/login?next=%2Fadmin%2Fbookings%3Fstatus%3DNEW');
   });
-  it('rejects admin API calls with 401', () => {
-    expect(middleware(req('/api/admin/jobs')).status).toBe(401);
+  it('rejects admin API calls with 401', async () => {
+    expect((await middleware(req('/api/admin/jobs'))).status).toBe(401);
   });
-  it('lets the login page through', () => {
-    expect(middleware(req('/admin/login')).headers.get('location')).toBeNull();
+  it('lets the login page through', async () => {
+    expect((await middleware(req('/admin/login'))).headers.get('location')).toBeNull();
   });
-  it('lets the email sign-in link page through without a session, but not other admin pages', () => {
-    expect(middleware(req('/admin/login/verify?token=abc')).headers.get('location')).toBeNull();
-    expect(middleware(req('/admin/loginx')).status).toBe(307);
+  it('lets the email sign-in link page through without a session, but not other admin pages', async () => {
+    expect((await middleware(req('/admin/login/verify?token=abc'))).headers.get('location')).toBeNull();
+    expect((await middleware(req('/admin/loginx'))).status).toBe(307);
   });
-  it('passes requests with a session cookie on to server-side validation, marked noindex', () => {
-    const res = middleware(req('/admin', 'ss_admin=token'));
+  it('passes requests with a session cookie on to server-side validation, marked noindex', async () => {
+    const res = await middleware(req('/admin', 'ss_admin=token'));
     expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });

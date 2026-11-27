@@ -18,6 +18,8 @@ const NAV: { href: string; label: MessageKey; permission?: Permission }[] = [
   { href: '/admin/tours', label: 'nav.tours', permission: 'tours:view' },
   { href: '/admin/clients', label: 'nav.clients', permission: 'clients:view' },
   { href: '/admin/analytics', label: 'nav.analytics', permission: 'analytics:view' },
+  { href: '/admin/marketing/landings', label: 'nav.landings', permission: 'marketing:manage' },
+  { href: '/admin/marketing', label: 'nav.marketing', permission: 'marketing:manage' },
   { href: '/admin/integrations', label: 'nav.integrations', permission: 'integrations:view' },
   { href: '/admin/users', label: 'nav.users', permission: 'users:manage' },
   { href: '/admin/settings', label: 'nav.settings', permission: 'settings:view' },

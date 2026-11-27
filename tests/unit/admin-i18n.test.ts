@@ -144,6 +144,10 @@ describe('server messages are translatable', () => {
       ...globSync('app/admin/**/actions.ts'),
       'lib/settings-schema.ts',
       'lib/auth/password.ts',
+      'lib/landing/store.ts',
+      'lib/landing/blocks.ts',
+      'lib/marketing/tracking.ts',
+      'lib/marketing/tracking-store.ts',
     ].filter((f) => !/(labels|format|metrics|errors|action-state)\.ts$/.test(f));
     const missing: string[] = [];
     const pattern = /(?:RuleError\(|message: |error: |, |\()'([^'\n]*[А-Яа-яЁё][^'\n]*)'/g;
@@ -151,7 +155,7 @@ describe('server messages are translatable', () => {
       const src = readFileSync(file, 'utf8');
       for (const m of src.matchAll(pattern)) {
         const line = src.slice(src.lastIndexOf('\n', m.index) + 1, src.indexOf('\n', m.index));
-        if (/^\s*(\/\/|\*)/.test(line) || /\b(title|checklist|city|address|addressKk|studioName|note)\s*:/.test(line)) continue;
+        if (/^\s*(\/\/|\*)/.test(line) || /\b(title|checklist|city|address|addressKk|studioName|note|buttonLabel)\s*:/.test(line)) continue;
         if (!keyForRussian(m[1])) missing.push(`${file}: ${m[1]}`);
       }
     }

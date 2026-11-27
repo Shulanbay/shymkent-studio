@@ -12,7 +12,7 @@ type Tx = Prisma.TransactionClient;
 
 export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'TOUR_SCHEDULED', 'OFFER_SENT', 'WON', 'LOST'] as const;
 export const OPEN_LEAD_STATUSES: LeadStatus[] = ['NEW', 'CONTACTED', 'TOUR_SCHEDULED', 'OFFER_SENT'];
-export const LEAD_SOURCES = ['website-tour', 'website-booking', 'instagram', 'whatsapp', 'phone', 'referral', 'walk-in', 'other'] as const;
+export const LEAD_SOURCES = ['website-tour', 'website-booking', 'landing', 'instagram', 'whatsapp', 'phone', 'referral', 'walk-in', 'other'] as const;
 
 // ─── Automatic leads (inside the business transaction) ───────────────────────
 

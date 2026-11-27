@@ -1,4 +1,4 @@
-const { privateHeaders, securityHeaders } = require('./security-headers');
+const { baseHeaders, buildCsp, privateHeaders } = require('./security-headers');
 
 const path = require('node:path');
 
@@ -12,6 +12,7 @@ function analyticsCspGroups(env = process.env) {
     meta: has('NEXT_PUBLIC_META_PIXEL_ID'),
     tiktok: has('NEXT_PUBLIC_TIKTOK_PIXEL_ID'),
     reddit: has('NEXT_PUBLIC_REDDIT_PIXEL_ID'),
+    pinterest: has('NEXT_PUBLIC_PINTEREST_TAG_ID'),
     x: has('NEXT_PUBLIC_X_PIXEL_ID'),
   };
 }
@@ -35,9 +36,16 @@ const nextConfig = {
   // Native Argon2 bindings must be loaded by Node at runtime, not bundled.
   serverExternalPackages: ['@node-rs/argon2'],
   async headers() {
-    const base = securityHeaders({ isProd: process.env.NODE_ENV === 'production', https: siteUrl.startsWith('https://'), analytics: analyticsCspGroups() });
+    const opts = { isProd: process.env.NODE_ENV === 'production', https: siteUrl.startsWith('https://'), analytics: analyticsCspGroups() };
+    // Pages of the public site get their CSP from middleware.ts (it knows the pixels and
+    // domains configured in the CRM). Everything else gets a fixed CSP here.
+    const csp = [{ key: 'Content-Security-Policy', value: buildCsp(opts) }];
     return [
-      { source: '/:path*', headers: base },
+      { source: '/:path*', headers: baseHeaders(opts) },
+      { source: '/admin', headers: csp },
+      { source: '/admin/:path*', headers: csp },
+      { source: '/api/:path*', headers: csp },
+      { source: '/_next/:path*', headers: csp },
       // CRM and private APIs: never indexed, never cached by browsers or CDNs.
       { source: '/admin', headers: privateHeaders },
       { source: '/admin/:path*', headers: privateHeaders },

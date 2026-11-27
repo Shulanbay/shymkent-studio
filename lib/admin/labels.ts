@@ -98,6 +98,7 @@ export const LEAD_STATUS_STYLES: Record<LeadStatus, string> = {
 export const LEAD_SOURCE_LABELS: Record<string, string> = {
   'website-tour': 'Сайт: тур',
   'website-booking': 'Сайт: запись',
+  landing: 'Лендинг',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
   phone: 'Звонок',

@@ -36,6 +36,12 @@ const ANALYTICS_HOSTS = {
     connect: ['https://alb.reddit.com', 'https://pixel-config.reddit.com', 'https://conversions-config.reddit.com'],
     frame: [],
   },
+  pinterest: {
+    script: ['https://s.pinimg.com'],
+    img: ['https://ct.pinterest.com', 'https://s.pinimg.com'],
+    connect: ['https://ct.pinterest.com', 'https://*.pinterest.com'],
+    frame: [],
+  },
   x: {
     script: ['https://static.ads-twitter.com'],
     img: ['https://analytics.twitter.com', 'https://t.co', 'https://ads-twitter.com'],
@@ -44,15 +50,26 @@ const ANALYTICS_HOSTS = {
   },
 };
 
+const HOST_RE = /^(https:\/\/)?(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/i;
+
 /**
- * @param {{ isProd: boolean; https: boolean; analytics?: Partial<Record<keyof typeof ANALYTICS_HOSTS, boolean>> }} opts
- * @returns {{ key: string; value: string }[]}
+ * Content-Security-Policy. `analytics` switches on the hosts of configured
+ * vendors; `extraHosts` (domains entered by the marketer in the CRM for custom
+ * snippets) are allowed for scripts, requests, images and frames.
+ * @param {{ isProd: boolean; https: boolean; analytics?: Partial<Record<keyof typeof ANALYTICS_HOSTS, boolean>>; extraHosts?: string[] }} opts
+ * @returns {string}
  */
-function securityHeaders({ isProd, https, analytics = {} }) {
+function buildCsp({ isProd, https, analytics = {}, extraHosts = [] }) {
   const extra = { script: [], img: [], connect: [], frame: [] };
   for (const [group, on] of Object.entries(analytics)) {
     if (!on || !ANALYTICS_HOSTS[group]) continue;
     for (const kind of Object.keys(extra)) extra[kind].push(...ANALYTICS_HOSTS[group][kind]);
+  }
+  for (const raw of extraHosts) {
+    const host = String(raw).trim().toLowerCase();
+    if (!HOST_RE.test(host)) continue;
+    const src = host.startsWith('https://') ? host : `https://${host}`;
+    for (const kind of Object.keys(extra)) extra[kind].push(src);
   }
   const add = (kind) => (extra[kind].length ? ` ${[...new Set(extra[kind])].join(' ')}` : '');
   const csp = [
@@ -77,9 +94,12 @@ function securityHeaders({ isProd, https, analytics = {} }) {
     "object-src 'none'",
     ...(isProd && https ? ['upgrade-insecure-requests'] : []),
   ].join('; ');
+  return csp;
+}
 
+/** Headers for every response except the Content-Security-Policy. */
+function baseHeaders({ isProd, https }) {
   return [
-    { key: 'Content-Security-Policy', value: csp },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'X-Frame-Options', value: 'DENY' },
@@ -91,9 +111,18 @@ function securityHeaders({ isProd, https, analytics = {} }) {
   ];
 }
 
+/**
+ * All security headers including the CSP (CRM, APIs, tests). Public pages get
+ * their CSP from the middleware, which knows the vendors configured in the CRM.
+ * @param {{ isProd: boolean; https: boolean; analytics?: Partial<Record<keyof typeof ANALYTICS_HOSTS, boolean>>; extraHosts?: string[] }} opts
+ */
+function securityHeaders(opts) {
+  return [{ key: 'Content-Security-Policy', value: buildCsp(opts) }, ...baseHeaders(opts)];
+}
+
 const privateHeaders = [
   { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
   { key: 'Cache-Control', value: 'no-store, max-age=0' },
 ];
 
-module.exports = { securityHeaders, privateHeaders, ANALYTICS_HOSTS };
+module.exports = { securityHeaders, baseHeaders, buildCsp, privateHeaders, ANALYTICS_HOSTS };

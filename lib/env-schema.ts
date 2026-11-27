@@ -120,11 +120,14 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): EnvReport {
   for (const [key, re] of Object.entries(ID_PATTERNS)) {
     if (filled(env[key]) && !re.test(env[key]!.trim())) errors.push(`${key} has an unexpected format (see .env.example / ANALYTICS_SETUP.md).`);
   }
+  if (filled(env.PINTEREST_AD_ACCOUNT_ID) && !/^\d{6,20}$/.test(env.PINTEREST_AD_ACCOUNT_ID!.trim())) errors.push('PINTEREST_AD_ACCOUNT_ID must be the numeric ad account id.');
   const needs: [string, string][] = [
     ['META_CAPI_ACCESS_TOKEN', 'NEXT_PUBLIC_META_PIXEL_ID'],
     ['TIKTOK_EVENTS_API_ACCESS_TOKEN', 'NEXT_PUBLIC_TIKTOK_PIXEL_ID'],
     ['REDDIT_CONVERSIONS_ACCESS_TOKEN', 'NEXT_PUBLIC_REDDIT_PIXEL_ID'],
     ['GA4_API_SECRET', 'NEXT_PUBLIC_GA4_MEASUREMENT_ID'],
+    ['PINTEREST_CONVERSIONS_ACCESS_TOKEN', 'NEXT_PUBLIC_PINTEREST_TAG_ID'],
+    ['PINTEREST_CONVERSIONS_ACCESS_TOKEN', 'PINTEREST_AD_ACCOUNT_ID'],
   ];
   for (const [token, id] of needs) if (filled(env[token]) && !filled(env[id])) warnings.push(`${token} is set but ${id} is empty: server-side conversions for it are off.`);
   const xKeys = ['X_ADS_CONSUMER_KEY', 'X_ADS_CONSUMER_SECRET', 'X_ADS_ACCESS_TOKEN', 'X_ADS_ACCESS_TOKEN_SECRET'].filter((k) => filled(env[k]));

@@ -16,7 +16,10 @@ export function AdminNav({ items }: { items: NavItem[] }) {
     <nav aria-label={t('shell.navLabel')}>
       <ul className="flex md:flex-col gap-1 overflow-x-auto">
         {items.map((item) => {
-          const active = item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href);
+          // The most specific section wins (/admin/marketing/landings over /admin/marketing).
+          const matches = (href: string) => (href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`));
+          const best = items.filter((i) => matches(i.href)).sort((a, b) => b.href.length - a.href.length)[0];
+          const active = best?.href === item.href;
           return (
             <li key={item.href}>
               <Link

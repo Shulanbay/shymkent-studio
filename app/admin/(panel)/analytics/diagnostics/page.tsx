@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
+import { AnalyticsNav } from '@/components/admin/analytics/AnalyticsNav';
 import { BrowserDiagnostics } from '@/components/admin/analytics/BrowserDiagnostics';
 import { cardClass, PageHeader } from '@/components/admin/ui';
 import { labelOf } from '@/lib/admin-i18n/labels';
 import { getAdminI18n } from '@/lib/admin-i18n/server';
-import { enabledBrowserPlatforms, publicAnalyticsConfig, serverAnalyticsConfig } from '@/lib/analytics/config';
+import { enabledBrowserPlatforms } from '@/lib/analytics/config';
+import { getPublicTracking, getServerAnalyticsConfig } from '@/lib/marketing/tracking-store';
 import { PLATFORM_LABELS } from '@/lib/analytics/events';
 import { ACCESS_LOG_ACTIONS, logAnalyticsView } from '@/lib/analytics/server/access-log';
 import { hasPermission } from '@/lib/auth/permissions';
@@ -27,8 +29,9 @@ export default async function AnalyticsDiagnosticsPage() {
   const user = await requirePermission('analytics:view');
   const { t, f } = await getAdminI18n();
   await logAnalyticsView(prisma, user, 'diagnostics');
-  const pub = publicAnalyticsConfig();
-  const srv = serverAnalyticsConfig();
+  const tracking = await getPublicTracking();
+  const pub = tracking.config;
+  const srv = await getServerAnalyticsConfig();
   const browser = new Set(enabledBrowserPlatforms(pub));
   const canManage = hasPermission(user.role, 'analytics:manage');
   const canSeeLog = hasPermission(user.role, 'activity:view');
@@ -76,6 +79,14 @@ export default async function AnalyticsDiagnosticsPage() {
         : t('dg.redditNever', { name: 'NEXT_PUBLIC_REDDIT_PIXEL_ID' }),
     },
     {
+      name: PLATFORM_LABELS.pinterest,
+      browser: browser.has('pinterest'),
+      server: Boolean(srv.pinterest),
+      note: pub.pinterestTagId
+        ? t('dg.pixelNote', { id: pub.pinterestTagId, api: 'Conversions API', state: srv.pinterest ? yes() : notSet('PINTEREST_CONVERSIONS_ACCESS_TOKEN / PINTEREST_AD_ACCOUNT_ID') })
+        : notSet('Pinterest Tag ID'),
+    },
+    {
       name: PLATFORM_LABELS.x,
       browser: browser.has('x'),
       server: Boolean(srv.x),
@@ -111,6 +122,8 @@ export default async function AnalyticsDiagnosticsPage() {
         }
       />
 
+      <AnalyticsNav active="/admin/analytics/diagnostics" />
+
       <section className={`${cardClass} overflow-x-auto`} aria-labelledby="integrations">
         <h2 id="integrations" className="mb-3 text-lg font-bold">
           {t('dg.integrations')}
@@ -131,6 +144,19 @@ export default async function AnalyticsDiagnosticsPage() {
                 <td className="py-2 pr-3">{r.browser === null ? '—' : <Status ok={r.browser}>{r.browser ? t('dg.connected') : t('dg.notConfigured')}</Status>}</td>
                 <td className="py-2 pr-3">{r.server === null ? '—' : <Status ok={r.server}>{r.server ? t('dg.connected') : t('dg.serverNotConfigured')}</Status>}</td>
                 <td className="py-2 pr-3 text-xs text-text-secondary break-words">{r.note}</td>
+              </tr>
+            ))}
+            {tracking.snippets.map((sn) => (
+              <tr key={sn.id} className="border-b border-border-light">
+                <td className="py-2 pr-3 font-semibold">
+                  {sn.name}
+                  {sn.platform ? <span className="font-normal text-text-secondary"> · {sn.platform}</span> : null}
+                </td>
+                <td className="py-2 pr-3">
+                  <Status ok>{t('dg.connected')}</Status>
+                </td>
+                <td className="py-2 pr-3">—</td>
+                <td className="py-2 pr-3 text-xs text-text-secondary">{t('dg.snippetNote', { place: sn.placement, consent: t(`mk.cat.${sn.category}`) })}</td>
               </tr>
             ))}
             <tr>

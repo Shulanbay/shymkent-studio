@@ -8,7 +8,9 @@ import { actionError, errorState, okState, type ActionState } from '@/lib/admin/
 import { translate } from '@/lib/admin-i18n';
 import { getAdminLocale } from '@/lib/admin-i18n/server';
 import { AD_PLATFORMS } from '@/lib/analytics/attribution';
-import { enabledServerPlatforms, serverAnalyticsConfig, type ServerPlatform } from '@/lib/analytics/config';
+import { enabledServerPlatforms, type ServerAnalyticsConfig, type ServerPlatform } from '@/lib/analytics/config';
+import { getServerAnalyticsConfig } from '@/lib/marketing/tracking-store';
+import { pinterestRequest } from '@/lib/analytics/server/conversions';
 import { buildConversionRequest, ga4Request, redactSecrets, sha256Hex, type ServerConversion } from '@/lib/analytics/server/conversions';
 import { assertPermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
@@ -72,11 +74,12 @@ export async function deleteSpendAction(_prev: ActionState, formData: FormData):
 }
 
 /** Whether a platform has a test mode, so a diagnostic event never counts as a real conversion. */
-function testModeOf(platform: ServerPlatform, config: ReturnType<typeof serverAnalyticsConfig>): string | null {
+function testModeOf(platform: ServerPlatform, config: ServerAnalyticsConfig): string | null {
   if (platform === 'meta') return config.meta?.testEventCode ? 'test_event_code' : null;
   if (platform === 'tiktok') return config.tiktok?.testEventCode ? 'test_event_code' : null;
   if (platform === 'reddit') return config.reddit?.testId ? 'test_id' : null;
   if (platform === 'ga4') return 'validation server (/debug/mp/collect)';
+  if (platform === 'pinterest') return '?test=true';
   return null;
 }
 
@@ -88,7 +91,7 @@ function testModeOf(platform: ServerPlatform, config: ReturnType<typeof serverAn
 export async function sendTestConversionsAction(): Promise<ActionState> {
   try {
     const user = await assertPermission('analytics:manage');
-    const config = serverAnalyticsConfig();
+    const config = await getServerAnalyticsConfig();
     const platforms = enabledServerPlatforms(config);
     if (!platforms.length) return errorState('msg.noServer');
     const locale = await getAdminLocale();
@@ -118,7 +121,12 @@ export async function sendTestConversionsAction(): Promise<ActionState> {
         continue;
       }
       try {
-        const request = platform === 'ga4' ? ga4Request({ ...conversion, event: 'booking_confirmed' }, config.ga4!, true) : buildConversionRequest(platform, conversion, config);
+        const request =
+          platform === 'ga4'
+            ? ga4Request({ ...conversion, event: 'booking_confirmed' }, config.ga4!, true)
+            : platform === 'pinterest'
+              ? pinterestRequest(conversion, config.pinterest!, true)
+              : buildConversionRequest(platform, conversion, config);
         results.push(`${platform}: ${await transports.sendConversion(request)} (${mode})`);
       } catch (error) {
         results.push(tr('msg.testError', { p: platform, e: redactSecrets(error instanceof Error ? error.message : String(error), config).slice(0, 200) }));

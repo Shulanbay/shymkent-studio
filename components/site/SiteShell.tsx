@@ -9,11 +9,11 @@ import { getPublicCatalog } from '@/lib/public-catalog';
 import { getPublicCancellationPolicy } from '@/lib/public-settings';
 import type { Locale } from '@/lib/i18n';
 import { publicSiteUrl } from '@/lib/seo';
-import { publicAnalyticsConfig } from '@/lib/analytics/config';
+import { getPublicTracking } from '@/lib/marketing/tracking-store';
 
 /** Header, footer and data providers of the public site in one language. */
 export async function SiteShell({ children, locale }: { children: React.ReactNode; locale: Locale }) {
-  const [policy, catalog] = await Promise.all([getPublicCancellationPolicy(), getPublicCatalog()]);
+  const [policy, catalog, tracking] = await Promise.all([getPublicCancellationPolicy(), getPublicCatalog(), getPublicTracking()]);
   return (
     <LanguageProvider language={locale}>
       <PolicyProvider policy={policy}>
@@ -24,7 +24,7 @@ export async function SiteShell({ children, locale }: { children: React.ReactNod
             {children}
           </main>
           <Footer />
-          <AnalyticsProvider config={publicAnalyticsConfig()} locale={locale} />
+          <AnalyticsProvider config={tracking.config} snippets={tracking.snippets} locale={locale} />
         </CatalogProvider>
       </PolicyProvider>
     </LanguageProvider>

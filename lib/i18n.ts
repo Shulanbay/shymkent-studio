@@ -57,5 +57,5 @@ export const NOT_FOUND_PAGE = '/page-not-found';
 /** Is this (language-less) path a page of the public site? Payment links are pages too. */
 export function isKnownPublicPath(path: string): boolean {
   const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  return PAGES.has(clean) || /^\/pay\/[A-Za-z0-9._-]{10,120}$/.test(clean);
+  return PAGES.has(clean) || /^\/pay\/[A-Za-z0-9._-]{10,120}$/.test(clean) || /^\/lp-preview\/[a-z0-9]{10,40}$/.test(clean);
 }

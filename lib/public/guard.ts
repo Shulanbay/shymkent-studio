@@ -14,6 +14,7 @@ export const PUBLIC_LIMITS = {
   booking: { limit: 5, windowSeconds: 10 * 60 },
   payment: { limit: 20, windowSeconds: 10 * 60 },
   tour: { limit: 5, windowSeconds: 10 * 60 },
+  lead: { limit: 5, windowSeconds: 10 * 60 },
   availability: { limit: 60, windowSeconds: 60 },
   analytics: { limit: 120, windowSeconds: 60 },
 } as const;
@@ -49,7 +50,7 @@ export async function checkPublicRateLimit(request: Request, scope: keyof typeof
  */
 export async function guardPublicPost(
   request: NextRequest,
-  scope: 'booking' | 'tour',
+  scope: 'booking' | 'tour' | 'lead',
 ): Promise<{ body: Record<string, unknown>; lang: PublicLang } | { response: Response }> {
   if (!isSameOriginRequest(request)) return { response: publicError('FORBIDDEN', 'ru') };
 

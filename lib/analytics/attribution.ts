@@ -14,11 +14,12 @@ export const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_conten
 /**
  * Ad click ids appended to landing URLs by the platforms:
  * Google Ads (gclid; gbraid / wbraid for iOS), Meta (fbclid), TikTok (ttclid),
- * Reddit (rdt_cid), X (twclid), Microsoft Ads (msclkid), Yandex Direct (yclid).
+ * Reddit (rdt_cid), X (twclid), Pinterest (epik), Microsoft Ads (msclkid), Yandex Direct (yclid),
+ * ChatGPT Ads (oppref). Extra parameters (utm_id, custom ones from the CRM) are kept as well.
  */
-export const CLICK_ID_KEYS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'rdt_cid', 'twclid', 'msclkid', 'yclid'] as const;
+export const CLICK_ID_KEYS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'rdt_cid', 'twclid', 'epik', 'msclkid', 'yclid', 'oppref'] as const;
 export type ClickIdKey = (typeof CLICK_ID_KEYS)[number];
-export type ClickIds = Partial<Record<ClickIdKey, string>>;
+export type ClickIds = Partial<Record<string, string>>;
 
 /** Click ids that only ever come from a paid ad click (fbclid is also added to organic links). */
 const PAID_CLICK_IDS: Record<string, string> = {
@@ -28,18 +29,23 @@ const PAID_CLICK_IDS: Record<string, string> = {
   ttclid: 'tiktok',
   rdt_cid: 'reddit',
   twclid: 'x',
+  epik: 'pinterest',
+  oppref: 'chatgpt',
   msclkid: 'microsoft',
   yclid: 'yandex',
 };
 
-export const AD_PLATFORMS = ['google', 'meta', 'tiktok', 'reddit', 'x', 'yandex', 'microsoft', 'other'] as const;
+export const AD_PLATFORMS = ['google', 'meta', 'tiktok', 'reddit', 'pinterest', 'x', 'chatgpt', 'yandex', 'microsoft', 'other'] as const;
 export type AdPlatform = (typeof AD_PLATFORMS)[number];
 export const PLATFORM_NAMES: Record<string, string> = {
   google: 'Google',
   meta: 'Meta (Facebook / Instagram)',
   tiktok: 'TikTok',
   reddit: 'Reddit',
+  pinterest: 'Pinterest',
   x: 'X (Twitter)',
+  chatgpt: 'ChatGPT',
+  ai: 'AI-ассистенты',
   yandex: 'Яндекс',
   microsoft: 'Microsoft / Bing',
   telegram: 'Telegram',
@@ -50,11 +56,12 @@ export const PLATFORM_NAMES: Record<string, string> = {
   other: 'Другое',
 };
 
-export type Channel = 'paid' | 'organic_search' | 'organic_social' | 'referral' | 'email' | 'direct';
+export type Channel = 'paid' | 'organic_search' | 'organic_social' | 'ai_assistant' | 'referral' | 'email' | 'direct';
 export const CHANNEL_NAMES: Record<Channel, string> = {
   paid: 'Реклама',
   organic_search: 'Поиск',
   organic_social: 'Соцсети',
+  ai_assistant: 'AI-ассистенты',
   referral: 'Сайты-источники',
   email: 'Email',
   direct: 'Прямые заходы',
@@ -68,6 +75,8 @@ const SOURCE_ALIASES: [RegExp, string][] = [
   [/^(tiktok|tt)$/i, 'tiktok'],
   [/^reddit$/i, 'reddit'],
   [/^(x|twitter)$/i, 'x'],
+  [/^(pinterest|pin)$/i, 'pinterest'],
+  [/^(chatgpt|openai|chatgpt\.com)$/i, 'chatgpt'],
   [/^(yandex|ya|yandex[_.]direct)$/i, 'yandex'],
   [/^(bing|microsoft)$/i, 'microsoft'],
   [/^(telegram|tg)$/i, 'telegram'],
@@ -94,6 +103,16 @@ const SOCIAL_HOSTS: [RegExp, string][] = [
   [/(^|\.)vk\.(com|ru)$/, 'vk'],
   [/(^|\.)youtube\.com$|^youtu\.be$/, 'google'],
   [/(^|\.)2gis\.(kz|ru|com)$/, '2gis'],
+  [/(^|\.)pinterest\.[a-z.]+$|^pin\.it$/, 'pinterest'],
+];
+
+/** AI assistants that send visitors with a link (answers citing the site). */
+const AI_HOSTS: [RegExp, string][] = [
+  [/(^|\.)chatgpt\.com$|(^|\.)chat\.openai\.com$|(^|\.)openai\.com$/, 'chatgpt'],
+  [/(^|\.)perplexity\.ai$/, 'ai'],
+  [/^gemini\.google\.com$/, 'ai'],
+  [/(^|\.)copilot\.microsoft\.com$/, 'ai'],
+  [/(^|\.)claude\.ai$/, 'ai'],
 ];
 
 function aliasSource(source: string): string | null {
@@ -124,12 +143,15 @@ export function classifyTouch(input: TouchInput): { platform: string; channel: C
     if (medium && PAID_MEDIUMS.test(medium)) return { platform, channel: 'paid' };
     if (medium === 'email' || medium === 'newsletter' || source === 'email') return { platform: 'other', channel: 'email' };
     if (medium === 'organic' && (platform === 'google' || platform === 'yandex' || platform === 'microsoft')) return { platform, channel: 'organic_search' };
-    if (['meta', 'tiktok', 'reddit', 'x', 'telegram', 'whatsapp', 'vk'].includes(platform)) return { platform, channel: 'organic_social' };
+    if (platform === 'chatgpt') return { platform, channel: 'ai_assistant' };
+    if (['meta', 'tiktok', 'reddit', 'pinterest', 'x', 'telegram', 'whatsapp', 'vk'].includes(platform)) return { platform, channel: 'organic_social' };
     return { platform, channel: 'referral' };
   }
   if (input.clickIds.fbclid) return { platform: 'meta', channel: 'organic_social' };
   const host = input.referrerHost;
   if (host) {
+    const ai = matchHost(host, AI_HOSTS);
+    if (ai) return { platform: ai, channel: 'ai_assistant' };
     const search = matchHost(host, SEARCH_HOSTS);
     if (search) return { platform: search, channel: 'organic_search' };
     const social = matchHost(host, SOCIAL_HOSTS);
@@ -154,7 +176,7 @@ export const touchSchema = z.object({
   content: z.string().max(120).optional(),
   term: z.string().max(120).optional(),
   platform: z.string().max(32),
-  channel: z.enum(['paid', 'organic_search', 'organic_social', 'referral', 'email', 'direct']),
+  channel: z.enum(['paid', 'organic_search', 'organic_social', 'ai_assistant', 'referral', 'email', 'direct']),
   clickIdType: z.string().max(16).optional(),
 });
 export type Touch = z.infer<typeof touchSchema>;
@@ -172,7 +194,13 @@ export function hostOf(url: string | null | undefined): string | null {
  * Touch of a landing on `url` coming from `referrer`. Returns null for internal
  * navigation without campaign data (the visit continues, nothing new to record).
  */
-export function touchFromLanding(url: URL, referrer: string | null, siteHost: string, now: Date = new Date()): { touch: Touch; clickIds: ClickIds } | null {
+export function touchFromLanding(
+  url: URL,
+  referrer: string | null,
+  siteHost: string,
+  now: Date = new Date(),
+  extraParams: string[] = [],
+): { touch: Touch; clickIds: ClickIds } | null {
   const params = url.searchParams;
   const utm: TouchInput['utm'] = {};
   for (const key of UTM_KEYS) {
@@ -180,7 +208,7 @@ export function touchFromLanding(url: URL, referrer: string | null, siteHost: st
     if (v) utm[key] = v;
   }
   const clickIds: ClickIds = {};
-  for (const key of CLICK_ID_KEYS) {
+  for (const key of [...CLICK_ID_KEYS, ...extraParams.filter((p) => /^[a-z][a-z0-9_]{1,30}$/i.test(p))]) {
     const v = params.get(key)?.trim();
     if (v && /^[\w.\-~]{4,500}$/.test(v)) clickIds[key] = v;
   }
@@ -229,13 +257,18 @@ export const attributionPayloadSchema = z
     sessionId: z.string().regex(/^[\w-]{8,64}$/).optional(),
     lastTouch: touchSchema.optional(),
     firstTouch: touchSchema.optional(),
-    clickIds: z.partialRecord(z.enum(CLICK_ID_KEYS), z.string().regex(/^[\w.\-~]{4,500}$/)).optional(),
+    clickIds: z
+      .record(z.string().regex(/^[a-z][a-z0-9_]{1,30}$/i), z.string().regex(/^[\w.\-~]{4,500}$/))
+      .refine((r) => Object.keys(r).length <= 20)
+      .optional(),
+    landingSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,59}$/).optional(),
     browserIds: z
       .object({
         gaClientId: z.string().regex(/^\d+\.\d+$/).optional(),
         fbp: z.string().regex(/^fb\.\d\.\d+\.\d+$/).optional(),
         fbc: z.string().regex(/^fb\.\d\.\d+\.[\w.\-~]+$/).max(600).optional(),
         ttp: z.string().regex(/^[\w.\-~]{6,200}$/).optional(),
+        epik: z.string().regex(/^[\w.\-~]{6,500}$/).optional(),
         userAgent: z.string().max(400).optional(),
       })
       .optional(),

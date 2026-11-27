@@ -91,6 +91,15 @@ export function ContactsContent() {
               </a>
             </Card>
 
+            {contacts.telegram && (
+              <Card title="Telegram">
+                <a href={`https://t.me/${contacts.telegram}`} target="_blank" rel="noopener noreferrer" className="text-lg text-brand-ink hover:underline">
+                  @{contacts.telegram}
+                  {newTab}
+                </a>
+              </Card>
+            )}
+
             {contacts.instagram && (
               <Card title={t('contactsPage.instagram')}>
                 <a

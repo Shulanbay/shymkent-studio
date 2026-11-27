@@ -11,11 +11,14 @@ export interface PublicAnalyticsConfig {
   metaPixelId: string | null;
   tiktokPixelId: string | null;
   redditPixelId: string | null;
+  pinterestTagId: string | null;
   x: { pixelId: string; events: Partial<Record<XEventKey, string>> } | null;
   /** 'basic' (default): Google tags load only after consent. 'advanced': they load with consent denied and send cookieless pings. */
   consentMode: 'basic' | 'advanced';
   /** First-party analytics for the CRM dashboard (on unless disabled). */
   firstParty: boolean;
+  /** Extra URL parameters kept as click ids (CRM setting + built-in oppref / utm_id). */
+  extraClickParams: string[];
 }
 
 type Env = Record<string, string | undefined>;
@@ -33,6 +36,7 @@ export const ID_PATTERNS = {
   NEXT_PUBLIC_TIKTOK_PIXEL_ID: /^[A-Z0-9]{10,30}$/,
   NEXT_PUBLIC_REDDIT_PIXEL_ID: /^(a2_|t2_)[a-z0-9]{4,20}$/i,
   NEXT_PUBLIC_X_PIXEL_ID: /^[a-z0-9]{4,10}$/i,
+  NEXT_PUBLIC_PINTEREST_TAG_ID: /^\d{10,16}$/,
 } as const;
 
 const LABEL_RE = /^[\w-]{4,40}$/;
@@ -60,9 +64,13 @@ export function publicAnalyticsConfig(env: Env = process.env): PublicAnalyticsCo
     metaPixelId: val(env, 'NEXT_PUBLIC_META_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_META_PIXEL_ID),
     tiktokPixelId: val(env, 'NEXT_PUBLIC_TIKTOK_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_TIKTOK_PIXEL_ID),
     redditPixelId: val(env, 'NEXT_PUBLIC_REDDIT_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_REDDIT_PIXEL_ID),
+    pinterestTagId: val(env, 'NEXT_PUBLIC_PINTEREST_TAG_ID', ID_PATTERNS.NEXT_PUBLIC_PINTEREST_TAG_ID),
     x: xPixel ? { pixelId: xPixel, events: xEvents } : null,
     consentMode: env.NEXT_PUBLIC_CONSENT_MODE === 'advanced' ? 'advanced' : 'basic',
     firstParty: env.NEXT_PUBLIC_FIRST_PARTY_ANALYTICS !== 'false',
+    extraClickParams: ['oppref', 'utm_id', ...(env.EXTRA_CLICK_ID_PARAMS ?? '').split(',').map((s) => s.trim()).filter((s) => /^[a-z][a-z0-9_]{1,30}$/i.test(s))].filter(
+      (v, i, a) => a.indexOf(v) === i,
+    ),
   };
 }
 
@@ -74,30 +82,33 @@ export function enabledBrowserPlatforms(c: PublicAnalyticsConfig): PlatformId[] 
   if (c.metaPixelId) list.push('meta');
   if (c.tiktokPixelId) list.push('tiktok');
   if (c.redditPixelId) list.push('reddit');
+  if (c.pinterestTagId) list.push('pinterest');
   if (c.x) list.push('x');
   return list;
 }
 
 /** CSP host groups to allow (security-headers.js). */
-export function cspGroups(c: PublicAnalyticsConfig): { google: boolean; meta: boolean; tiktok: boolean; reddit: boolean; x: boolean } {
+export function cspGroups(c: PublicAnalyticsConfig): { google: boolean; meta: boolean; tiktok: boolean; reddit: boolean; pinterest: boolean; x: boolean } {
   return {
     google: Boolean(c.gtmId || c.ga4Id || c.googleAds),
     meta: Boolean(c.metaPixelId),
     tiktok: Boolean(c.tiktokPixelId),
     reddit: Boolean(c.redditPixelId),
+    pinterest: Boolean(c.pinterestTagId),
     x: Boolean(c.x),
   };
 }
 
 // ─── Server-side (Conversions APIs) ──────────────────────────────────────────
 
-export type ServerPlatform = 'meta' | 'tiktok' | 'reddit' | 'x' | 'ga4';
-export const SERVER_PLATFORMS: ServerPlatform[] = ['meta', 'tiktok', 'reddit', 'x', 'ga4'];
+export type ServerPlatform = 'meta' | 'tiktok' | 'reddit' | 'pinterest' | 'x' | 'ga4';
+export const SERVER_PLATFORMS: ServerPlatform[] = ['meta', 'tiktok', 'reddit', 'pinterest', 'x', 'ga4'];
 
 export interface ServerAnalyticsConfig {
   meta: { pixelId: string; accessToken: string; testEventCode: string | null; apiVersion: string } | null;
   tiktok: { pixelId: string; accessToken: string; testEventCode: string | null } | null;
   reddit: { pixelId: string; accessToken: string; testId: string | null } | null;
+  pinterest: { adAccountId: string; accessToken: string } | null;
   x: {
     pixelId: string;
     consumerKey: string;
@@ -119,6 +130,8 @@ export function serverAnalyticsConfig(env: Env = process.env): ServerAnalyticsCo
   const metaToken = filled(env, 'META_CAPI_ACCESS_TOKEN');
   const ttToken = filled(env, 'TIKTOK_EVENTS_API_ACCESS_TOKEN');
   const rdToken = filled(env, 'REDDIT_CONVERSIONS_ACCESS_TOKEN');
+  const pinToken = filled(env, 'PINTEREST_CONVERSIONS_ACCESS_TOKEN');
+  const pinAccount = filled(env, 'PINTEREST_AD_ACCOUNT_ID');
   const ga4Secret = filled(env, 'GA4_API_SECRET');
   const xKeys = ['X_ADS_CONSUMER_KEY', 'X_ADS_CONSUMER_SECRET', 'X_ADS_ACCESS_TOKEN', 'X_ADS_ACCESS_TOKEN_SECRET'].map((k) => filled(env, k));
   return {
@@ -128,6 +141,7 @@ export function serverAnalyticsConfig(env: Env = process.env): ServerAnalyticsCo
         : null,
     tiktok: pub.tiktokPixelId && ttToken ? { pixelId: pub.tiktokPixelId, accessToken: ttToken, testEventCode: filled(env, 'TIKTOK_TEST_EVENT_CODE') } : null,
     reddit: pub.redditPixelId && rdToken ? { pixelId: pub.redditPixelId, accessToken: rdToken, testId: filled(env, 'REDDIT_TEST_ID') } : null,
+    pinterest: pinToken && pinAccount && /^\d{6,20}$/.test(pinAccount) ? { adAccountId: pinAccount, accessToken: pinToken } : null,
     x:
       pub.x && xKeys.every(Boolean)
         ? {

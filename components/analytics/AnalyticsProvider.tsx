@@ -2,7 +2,8 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
-import { initAnalytics, pageView, track } from '@/lib/analytics/client';
+import { flush, initAnalytics, pageView, registerSnippets, track } from '@/lib/analytics/client';
+import type { TrackingSnippet } from '@/lib/marketing/tracking';
 import type { PublicAnalyticsConfig } from '@/lib/analytics/config';
 import type { AnalyticsEventName } from '@/lib/analytics/events';
 import { ConsentBanner } from './ConsentBanner';
@@ -26,6 +27,35 @@ function locationOf(el: Element): string {
   return 'page';
 }
 
+/** What a CTA-like element is: buttons and links styled as buttons, contact links, booking links, tagged elements. */
+const CTA_SELECTOR = '[data-analytics-click], [data-analytics-id], a.btn-primary, a.btn-secondary, button.btn-primary, button.btn-secondary, a[href^="tel:"], a[href^="mailto:"], a[href*="wa.me/"], a[href*="t.me/"], a[href*="instagram.com"], a[href$="/book"], a[href*="/book?"]';
+
+const slugify = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-zа-яёәғқңөұүһі0-9]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+
+/**
+ * Stable id of a button for CTR reports: data-analytics-id if set (landing
+ * pages and important CTAs), otherwise "<section>.<kind or text>". Contact
+ * links use their kind (never the phone number or email as text).
+ */
+export function buttonIdOf(el: Element): string {
+  const explicit = el.getAttribute('data-analytics-id');
+  if (explicit && !el.hasAttribute('data-analytics-view')) return explicit.slice(0, 64);
+  const href = el.getAttribute('href') ?? '';
+  let kind = '';
+  if (href.startsWith('tel:')) kind = 'phone';
+  else if (href.startsWith('mailto:')) kind = 'email';
+  else if (/wa\.me|whatsapp/.test(href)) kind = 'whatsapp';
+  else if (/t\.me\//.test(href)) kind = 'telegram';
+  else if (/instagram\.com/.test(href)) kind = 'instagram';
+  else kind = slugify(el.getAttribute('aria-label') ?? el.textContent ?? '') || 'button';
+  return `${locationOf(el)}.${kind}`.slice(0, 64);
+}
+
 function clickEventFor(a: HTMLAnchorElement): { name: AnalyticsEventName; params: Record<string, unknown> } | null {
   const href = a.getAttribute('href') ?? '';
   if (href.startsWith('tel:')) return { name: 'click_phone', params: { button_name: 'phone' } };
@@ -39,6 +69,7 @@ function clickEventFor(a: HTMLAnchorElement): { name: AnalyticsEventName; params
   const host = url.hostname.replace(/^www\./, '');
   if (host === 'wa.me' || host === 'api.whatsapp.com' || url.protocol === 'whatsapp:') return { name: 'click_whatsapp', params: { button_name: 'whatsapp', link_domain: host } };
   if (host === 'instagram.com' || host.endsWith('.instagram.com')) return { name: 'click_instagram', params: { button_name: 'instagram', link_domain: host } };
+  if (host === 't.me' || host === 'telegram.me') return { name: 'click_telegram', params: { button_name: 'telegram', link_domain: host } };
   if (/(^|\.)maps\.google\.|^maps\.app\.goo\.gl$|^goo\.gl$|(^|\.)2gis\.|(^|\.)yandex\.[a-z]+$/.test(host) || (host.startsWith('google.') && url.pathname.startsWith('/maps')))
     return { name: 'click_map', params: { button_name: 'map', link_domain: host } };
   if (url.origin === location.origin && /^\/(kk\/)?book\/?$/.test(url.pathname)) {
@@ -55,8 +86,9 @@ function onClick(event: MouseEvent) {
   if (!el) return;
   const explicit = el.getAttribute('data-analytics-click');
   const location_ = locationOf(el);
+  const buttonId = el.matches(CTA_SELECTOR) ? buttonIdOf(el) : undefined;
   if (explicit) {
-    const params: Record<string, unknown> = { button_name: el.getAttribute('data-analytics-name') ?? el.textContent?.trim(), button_location: location_ };
+    const params: Record<string, unknown> = { button_id: buttonId, button_name: el.getAttribute('data-analytics-name') ?? el.textContent?.trim(), button_location: location_ };
     for (const key of ['package_id', 'package_name', 'service_id', 'service_name']) {
       const v = el.getAttribute(`data-analytics-${key.replace('_', '-')}`);
       if (v) params[key] = v;
@@ -65,7 +97,12 @@ function onClick(event: MouseEvent) {
   }
   if (el instanceof HTMLAnchorElement) {
     const mapped = clickEventFor(el);
-    if (mapped && mapped.name !== explicit) track(mapped.name, { ...mapped.params, button_location: location_ });
+    // One click = one event with button_id (the explicit one if the element has it), so CTR is not doubled.
+    if (mapped && mapped.name !== explicit) track(mapped.name, { ...mapped.params, ...(explicit ? {} : { button_id: buttonId }), button_location: location_ });
+    // Any other CTA-like link still counts for the button report.
+    if (!mapped && !explicit && buttonId) track('click_cta', { button_id: buttonId, button_name: el.textContent?.trim(), button_location: location_ });
+  } else if (!explicit && buttonId) {
+    track('click_cta', { button_id: buttonId, button_name: el.textContent?.trim(), button_location: location_ });
   }
 }
 
@@ -101,15 +138,65 @@ function observeViews(): () => void {
   };
 }
 
+/** Button impressions (first-party only): a CTA counts as seen once per page view when half visible. */
+function observeButtons(): () => void {
+  if (typeof IntersectionObserver === 'undefined') return () => undefined;
+  const seen = new WeakSet<Element>();
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.5 || seen.has(entry.target)) continue;
+        seen.add(entry.target);
+        io.unobserve(entry.target);
+        const id = buttonIdOf(entry.target);
+        const label = entry.target.getAttribute('data-analytics-name') ?? entry.target.getAttribute('aria-label') ?? entry.target.textContent?.trim() ?? '';
+        track('cta_impression', { button_id: id, button_name: label.slice(0, 100), button_location: locationOf(entry.target) }, { once: `imp:${id}` });
+      }
+    },
+    { threshold: [0.5] },
+  );
+  const scan = () => document.querySelectorAll(CTA_SELECTOR).forEach((el) => io.observe(el));
+  scan();
+  const later = setTimeout(scan, 1500);
+  return () => {
+    clearTimeout(later);
+    io.disconnect();
+  };
+}
+
 function observeScroll(): () => void {
   const sent = new Set<number>();
   let frame = 0;
+  let maxPercent = 0;
+  // Time the page was actually visible (tab in front), for the reading report.
+  let visibleSince: number | null = document.visibilityState === 'visible' ? Date.now() : null;
+  let visibleMs = 0;
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') visibleSince = Date.now();
+    else if (visibleSince) {
+      visibleMs += Date.now() - visibleSince;
+      visibleSince = null;
+    }
+  };
+  let reported = false;
+  // Cleanup runs after client-side navigation has already changed the URL: keep this page's path.
+  const pagePath = location.pathname;
+  const pageTitle = document.title;
+  const report = () => {
+    if (reported) return;
+    reported = true;
+    const total = visibleMs + (visibleSince ? Date.now() - visibleSince : 0);
+    if (total < 1000) return;
+    track('page_engagement', { page_path: pagePath, page_title: pageTitle, engaged_seconds: Math.min(3600, Math.round(total / 1000)), percent_scrolled: Math.round(maxPercent) });
+    flush(true);
+  };
   const check = () => {
     frame = 0;
     const doc = document.documentElement;
     const scrollable = doc.scrollHeight - window.innerHeight;
+    const percent = scrollable < 200 ? 100 : ((window.scrollY + window.innerHeight) / doc.scrollHeight) * 100;
+    maxPercent = Math.max(maxPercent, Math.min(100, percent));
     if (scrollable < 200) return;
-    const percent = ((window.scrollY + window.innerHeight) / doc.scrollHeight) * 100;
     for (const mark of SCROLL_MARKS) {
       if (percent >= mark && !sent.has(mark)) {
         sent.add(mark);
@@ -121,28 +208,38 @@ function observeScroll(): () => void {
     if (!frame) frame = requestAnimationFrame(check);
   };
   window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', report);
+  setTimeout(check, 500);
   return () => {
     window.removeEventListener('scroll', onScroll);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', report);
     if (frame) cancelAnimationFrame(frame);
+    report();
   };
 }
 
-export function AnalyticsProvider({ config, locale }: { config: PublicAnalyticsConfig; locale: string }) {
+export function AnalyticsProvider({ config, locale, snippets = [] }: { config: PublicAnalyticsConfig; locale: string; snippets?: TrackingSnippet[] }) {
   const pathname = usePathname();
 
   useEffect(() => {
     initAnalytics(config, locale);
+    // Codes entered in the CRM (Пиксели и коды): each runs after the consent it needs.
+    registerSnippets(snippets);
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
-  }, [config, locale]);
+  }, [config, locale, snippets]);
 
   useEffect(() => {
     // React 19 has already put the new page's <title> in place when effects run.
     pageView(`${location.pathname}${location.search}`);
     const stopViews = observeViews();
+    const stopButtons = observeButtons();
     const stopScroll = observeScroll();
     return () => {
       stopViews();
+      stopButtons();
       stopScroll();
     };
   }, [pathname]);

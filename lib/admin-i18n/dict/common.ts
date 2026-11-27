@@ -20,6 +20,8 @@ export const common = defineMessages({
   'nav.tours': { en: 'Tours', ru: 'Туры', kk: 'Турлар' },
   'nav.clients': { en: 'Clients', ru: 'Клиенты', kk: 'Клиенттер' },
   'nav.analytics': { en: 'Analytics', ru: 'Аналитика', kk: 'Аналитика' },
+  'nav.marketing': { en: 'Pixels and codes', ru: 'Пиксели и коды', kk: 'Пиксельдер мен кодтар' },
+  'nav.landings': { en: 'Landing pages', ru: 'Лендинги', kk: 'Лендингтер' },
   'nav.integrations': { en: 'Integrations', ru: 'Интеграции', kk: 'Интеграциялар' },
   'nav.users': { en: 'Team', ru: 'Сотрудники', kk: 'Қызметкерлер' },
   'nav.settings': { en: 'Settings', ru: 'Настройки', kk: 'Баптаулар' },
@@ -31,6 +33,7 @@ export const common = defineMessages({
   'role.MANAGER': { en: 'Manager', ru: 'Менеджер', kk: 'Менеджер' },
   'role.OPERATOR': { en: 'Operator', ru: 'Оператор', kk: 'Оператор' },
   'role.EDITOR': { en: 'Video editor', ru: 'Монтажёр', kk: 'Монтажшы' },
+  'role.MARKETER': { en: 'Marketer', ru: 'Маркетолог', kk: 'Маркетолог' },
   'role.ANALYST': { en: 'Marketing analyst (view only)', ru: 'Аналитик (только просмотр)', kk: 'Маркетинг талдаушысы (тек қарау)' },
 
   // ─── Common words & buttons ───────────────────────────────────────────────

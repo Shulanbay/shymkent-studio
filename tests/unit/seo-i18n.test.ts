@@ -59,9 +59,9 @@ describe('page metadata', () => {
 });
 
 describe('sitemap and robots', () => {
-  it('lists every page in both languages with hreflang alternates', () => {
+  it('lists every page in both languages with hreflang alternates', async () => {
     process.env.NEXT_PUBLIC_SITE_URL = 'https://shymkent.studio';
-    const entries = sitemap();
+    const entries = await sitemap();
     expect(entries).toHaveLength(PUBLIC_PATHS.length * 2);
     const kkRooms = entries.find((e) => e.url === 'https://shymkent.studio/kk/rooms');
     expect(kkRooms?.alternates?.languages).toEqual({

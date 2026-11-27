@@ -170,6 +170,7 @@ export const settings = defineMessages({
   'st.telefonDlyaPokaza': { en: 'Phone (as displayed)', ru: 'Телефон (для показа)', kk: 'Телефон (көрсету үшін)' },
   'st.whatsappTsifryS': { en: 'WhatsApp (digits, with country code)', ru: 'WhatsApp (цифры, с кодом страны)', kk: 'WhatsApp (цифрлар, ел кодымен)' },
   'st.instagramImyaAkkaunta': { en: 'Instagram (account name without @)', ru: 'Instagram (имя аккаунта без @)', kk: 'Instagram (@ белгісіз аккаунт аты)' },
+  'st.telegram': { en: 'Telegram (username without @, optional)', ru: 'Telegram (имя без @, необязательно)', kk: 'Telegram (@ белгісіз аты, міндетті емес)' },
   'st.gorod': { en: 'City', ru: 'Город', kk: 'Қала' },
   'st.adresNaRusskom': { en: 'Address in Russian (street, building)', ru: 'Адрес на русском (улица, дом)', kk: 'Орысша мекенжай (көше, үй)' },
   'st.adresNaKazahskom': { en: 'Address in Kazakh (empty = Russian)', ru: 'Адрес на казахском (если пусто — русский)', kk: 'Қазақша мекенжай (бос болса — орысша)' },

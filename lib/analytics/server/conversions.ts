@@ -7,7 +7,7 @@
 // conversion_id, X conversion_id). Confirmed bookings are server-only.
 
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { META_EVENTS, REDDIT_EVENTS, TIKTOK_EVENTS, X_EVENTS, redditApiType, type ServerEventName } from '../events';
+import { META_EVENTS, PINTEREST_EVENTS, REDDIT_EVENTS, TIKTOK_EVENTS, X_EVENTS, redditApiType, type ServerEventName } from '../events';
 import type { ServerAnalyticsConfig, ServerPlatform } from '../config';
 
 export interface ServerConversion {
@@ -24,7 +24,7 @@ export interface ServerConversion {
   contentId?: string;
   contentName?: string;
   clickIds: Partial<Record<string, string>>;
-  browserIds: { gaClientId?: string; fbp?: string; fbc?: string; ttp?: string; userAgent?: string };
+  browserIds: { gaClientId?: string; fbp?: string; fbc?: string; ttp?: string; epik?: string; userAgent?: string };
   /** SHA-256 of normalised email / phone (only when ADS_SEND_HASHED_USER_DATA=true). */
   hashedEmail?: string;
   hashedPhone?: string;
@@ -70,6 +70,10 @@ export function skipReason(platform: ServerPlatform, c: ServerConversion, config
   if (platform === 'reddit') {
     if (!REDDIT_EVENTS[c.event]) return 'no_mapping';
     if (!c.clickIds.rdt_cid && !c.hashedEmail && !c.hashedPhone) return 'no_identifier';
+  }
+  if (platform === 'pinterest') {
+    if (!PINTEREST_EVENTS[c.event]) return 'no_mapping';
+    if (!c.clickIds.epik && !c.browserIds.epik && !c.hashedEmail && !c.hashedPhone) return 'no_identifier';
   }
   if (platform === 'x') {
     const key = X_EVENTS[c.event];
@@ -188,6 +192,41 @@ export function redditRequest(c: ServerConversion, cfg: NonNullable<ServerAnalyt
   };
 }
 
+// ─── Pinterest Conversions API (v5) ──────────────────────────────────────────
+
+export function pinterestRequest(c: ServerConversion, cfg: NonNullable<ServerAnalyticsConfig['pinterest']>, test = false): HttpRequest {
+  const user_data: Record<string, unknown> = {};
+  if (c.browserIds.userAgent) user_data.client_user_agent = c.browserIds.userAgent;
+  const clickId = c.clickIds.epik ?? c.browserIds.epik;
+  if (clickId) user_data.click_id = clickId;
+  if (c.hashedEmail) user_data.em = [c.hashedEmail];
+  if (c.hashedPhone) user_data.ph = [c.hashedPhone];
+  return {
+    platform: 'pinterest',
+    method: 'POST',
+    url: `https://api.pinterest.com/v5/ad_accounts/${encodeURIComponent(cfg.adAccountId)}/events${test ? '?test=true' : ''}`,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.accessToken}` },
+    body: JSON.stringify({
+      data: [
+        {
+          event_name: PINTEREST_EVENTS[c.event],
+          action_source: 'web',
+          event_time: unix(c.eventTime),
+          event_id: c.eventId,
+          event_source_url: c.sourceUrl,
+          user_data,
+          custom_data: {
+            currency: c.currency,
+            ...(c.value !== undefined ? { value: String(c.value) } : {}),
+            order_id: c.orderId,
+            ...(c.contentId ? { content_ids: [c.contentId], contents: [{ id: c.contentId, item_name: c.contentName, quantity: 1 }] } : {}),
+          },
+        },
+      ],
+    }),
+  };
+}
+
 // ─── X Conversion API (OAuth 1.0a user context) ──────────────────────────────
 
 const pct = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -289,6 +328,8 @@ export function buildConversionRequest(platform: ServerPlatform, c: ServerConver
       return tiktokRequest(c, config.tiktok!);
     case 'reddit':
       return redditRequest(c, config.reddit!);
+    case 'pinterest':
+      return pinterestRequest(c, config.pinterest!);
     case 'x':
       return xRequest(c, config.x!);
     case 'ga4':
@@ -302,6 +343,7 @@ export function redactSecrets(text: string, config: ServerAnalyticsConfig): stri
     config.meta?.accessToken,
     config.tiktok?.accessToken,
     config.reddit?.accessToken,
+    config.pinterest?.accessToken,
     config.x?.consumerSecret,
     config.x?.accessToken,
     config.x?.accessTokenSecret,

@@ -113,6 +113,7 @@ export const rules = defineMessages({
   'rule.closeAfterOpen': { en: 'The closing time must be after the opening time', ru: 'Время закрытия должно быть позже открытия', kk: 'Жабылу уақыты ашылу уақытынан кейін болуы керек' },
   'rule.httpsLink': { en: 'The link must start with https://', ru: 'Ссылка должна начинаться с https://', kk: 'Сілтеме https:// деп басталуы керек' },
   'rule.whatsappFormat': { en: 'WhatsApp: digits only with the country code, e.g. 77777030501', ru: 'WhatsApp: только цифры с кодом страны, например 77777030501', kk: 'WhatsApp: тек ел коды бар цифрлар, мысалы 77777030501' },
+  'rule.telegramFormat': { en: 'Telegram: username without @, 5–32 characters', ru: 'Telegram: имя пользователя без @, 5–32 символа', kk: 'Telegram: @ белгісіз пайдаланушы аты, 5–32 таңба' },
   'rule.instagramFormat': { en: 'Instagram: account name only, without @ or a link', ru: 'Instagram: только имя аккаунта, без @ и ссылки', kk: 'Instagram: тек аккаунт аты, @ белгісіз және сілтемесіз' },
   'rule.unauthorized': { en: 'Please sign in', ru: 'Требуется вход', kk: 'Жүйеге кіру қажет' },
   'rule.forbidden': { en: 'Not enough rights', ru: 'Недостаточно прав', kk: 'Құқық жеткіліксіз' },

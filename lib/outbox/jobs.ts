@@ -24,6 +24,7 @@ export const JOB_TYPES = [
   'tour.reminder',
   'tour.calendar_sync',
   'marketing.conversion',
+  'lead.admin_email',
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -48,11 +49,12 @@ export const JOB_LABELS: Record<JobType, string> = {
   'tour.reminder': 'Клиенту: напоминание о туре',
   'tour.calendar_sync': 'Google Calendar: тур',
   'marketing.conversion': 'Реклама: серверная конверсия',
+  'lead.admin_email': 'Письмо администратору о заявке с лендинга',
 };
 
 export interface JobSpec {
   type: JobType;
-  entityType: 'Booking' | 'TourRequest';
+  entityType: 'Booking' | 'TourRequest' | 'Lead';
   entityId: string;
   /** Stable key: the same business event never produces a second job. */
   idempotencyKey: string;

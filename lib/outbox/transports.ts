@@ -6,6 +6,7 @@ import { createGoogleOAuthClient, getGoogleRefreshToken } from '@/lib/integratio
 import type { HttpRequest } from '@/lib/analytics/server/conversions';
 import { redactSecrets } from '@/lib/analytics/server/conversions';
 import { serverAnalyticsConfig } from '@/lib/analytics/config';
+import { cachedServerConfig } from '@/lib/marketing/tracking-store';
 
 // Adapters to external services. Handlers only talk to this interface, so
 // tests (and dry-run mode) substitute a recorder that never leaves the process.
@@ -183,7 +184,7 @@ export function createRealTransports(): Transports {
       const text = (await response.text().catch(() => '')).slice(0, 300);
       if (!response.ok) {
         // 4xx (bad token, invalid payload) is retried a few times too, then shows up as FAILED in the CRM.
-        throw new Error(redactSecrets(`${request.platform} responded with HTTP ${response.status}: ${text}`, serverAnalyticsConfig()));
+        throw new Error(redactSecrets(`${request.platform} responded with HTTP ${response.status}: ${text}`, cachedServerConfig() ?? serverAnalyticsConfig()));
       }
       return `${request.platform}:${response.status}`;
     },

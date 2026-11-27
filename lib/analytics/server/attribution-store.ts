@@ -1,16 +1,17 @@
 import 'server-only';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { AttributionPayload } from '../attribution';
-import { enabledServerPlatforms, serverAnalyticsConfig, type ServerAnalyticsConfig, type ServerPlatform } from '../config';
+import { enabledServerPlatforms, type ServerAnalyticsConfig, type ServerPlatform } from '../config';
+import { getServerAnalyticsConfig } from '@/lib/marketing/tracking-store';
 import type { ServerEventName } from '../events';
 import { enqueueJobs, type JobSpec } from '@/lib/outbox/jobs';
 import { log } from '@/lib/log';
 
 type Db = PrismaClient | Prisma.TransactionClient;
-type Target = { bookingId: string } | { tourRequestId: string };
+type Target = { bookingId: string } | { tourRequestId: string } | { leadId: string };
 
 /** Ad platforms that receive server-side copies of browser conversions (GA4 gets them from the browser). */
-const AD_PLATFORMS: ServerPlatform[] = ['meta', 'tiktok', 'reddit', 'x'];
+const AD_PLATFORMS: ServerPlatform[] = ['meta', 'tiktok', 'reddit', 'pinterest', 'x'];
 
 /**
  * Stores where a request came from. Click ids and browser ids are kept only
@@ -42,6 +43,7 @@ export function attributionData(target: Target, payload: AttributionPayload | un
     content: last?.content ?? null,
     term: last?.term ?? null,
     landingPath: last?.landingPath ?? null,
+    landingSlug: payload?.landingSlug ?? null,
     referrerHost: last?.referrerHost ?? null,
     firstPlatform: first?.platform ?? null,
     firstChannel: first?.channel ?? null,
@@ -60,7 +62,7 @@ export function attributionData(target: Target, payload: AttributionPayload | un
 
 export function conversionJobs(
   event: ServerEventName,
-  target: { entityType: 'Booking' | 'TourRequest'; entityId: string },
+  target: { entityType: 'Booking' | 'TourRequest' | 'Lead'; entityId: string },
   platforms: ServerPlatform[],
 ): JobSpec[] {
   return platforms.map((platform) => ({
@@ -81,18 +83,21 @@ export async function recordRequestAttribution(
   db: PrismaClient,
   target: Target,
   payload: AttributionPayload | undefined,
-  config: ServerAnalyticsConfig = serverAnalyticsConfig(),
+  configArg?: ServerAnalyticsConfig,
 ): Promise<string[]> {
   try {
+    const config = configArg ?? (await getServerAnalyticsConfig());
     return await db.$transaction(async (tx) => {
       await tx.marketingAttribution.create({ data: attributionData(target, payload) });
       if (!payload?.consent?.advertising || !payload.eventId) return [];
       const platforms = enabledServerPlatforms(config).filter((p) => AD_PLATFORMS.includes(p));
-      const isBooking = 'bookingId' in target;
-      return enqueueJobs(
-        tx,
-        conversionJobs(isBooking ? 'booking_completed' : 'generate_lead', { entityType: isBooking ? 'Booking' : 'TourRequest', entityId: isBooking ? target.bookingId : target.tourRequestId }, platforms),
-      );
+      const entity =
+        'bookingId' in target
+          ? { entityType: 'Booking' as const, entityId: target.bookingId }
+          : 'tourRequestId' in target
+            ? { entityType: 'TourRequest' as const, entityId: target.tourRequestId }
+            : { entityType: 'Lead' as const, entityId: target.leadId };
+      return enqueueJobs(tx, conversionJobs(entity.entityType === 'Booking' ? 'booking_completed' : 'generate_lead', entity, platforms));
     });
   } catch (error) {
     log.warn('analytics.attribution.save_failed', { error });
@@ -101,8 +106,8 @@ export async function recordRequestAttribution(
 }
 
 /** Booking confirmed in the CRM → server-side Purchase / CompletePayment (inside the business transaction). */
-export async function enqueueBookingConfirmed(db: Db, bookingId: string, config: ServerAnalyticsConfig = serverAnalyticsConfig()): Promise<string[]> {
-  const platforms = enabledServerPlatforms(config);
+export async function enqueueBookingConfirmed(db: Db, bookingId: string, configArg?: ServerAnalyticsConfig): Promise<string[]> {
+  const platforms = enabledServerPlatforms(configArg ?? (await getServerAnalyticsConfig()));
   if (!platforms.length) return [];
   return enqueueJobs(db, conversionJobs('booking_confirmed', { entityType: 'Booking', entityId: bookingId }, platforms));
 }

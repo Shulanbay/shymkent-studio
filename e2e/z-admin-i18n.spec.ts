@@ -120,6 +120,12 @@ test('owner: every CRM page renders in all three languages without raw keys', as
     '/admin/analytics',
     '/admin/analytics/diagnostics',
     '/admin/analytics/spend',
+    '/admin/analytics/buttons',
+    '/admin/analytics/pages',
+    '/admin/analytics/visitors',
+    '/admin/analytics/landings',
+    '/admin/marketing',
+    '/admin/marketing/landings',
     '/admin/account',
   ];
   for (const locale of ['kk', 'en', 'ru'] as const) {

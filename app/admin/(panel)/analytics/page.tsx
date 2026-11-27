@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AnalyticsNav } from '@/components/admin/analytics/AnalyticsNav';
 import { cardClass, inputClass, linkButtonClass, PageHeader } from '@/components/admin/ui';
 import { previousPeriod, resolvePeriod } from '@/lib/admin/metrics';
 import { isMessageKey, type Formatters, type MessageKey, type Translate } from '@/lib/admin-i18n';
@@ -221,6 +222,8 @@ export default async function AnalyticsPage(props: { searchParams: Promise<Recor
           </div>
         }
       />
+
+      <AnalyticsNav active="/admin/analytics" query={qs} />
 
       <form method="get" className={`${cardClass} grid gap-3 sm:grid-cols-2 lg:grid-cols-4`} aria-label={t('an.filters')}>
         <div>

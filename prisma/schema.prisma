@@ -22,6 +22,8 @@ enum Role {
   EDITOR
   /// Read-only marketing analytics (KPI, attribution, aggregated bookings). No CRM data, settings or secrets.
   ANALYST
+  /// Marketing: analytics, tracking codes, landing pages, ad spend. No CRM records, payments, settings or staff.
+  MARKETER
 }
 
 enum Locale {
@@ -218,6 +220,11 @@ model Lead {
   bookingId      String?      @unique
   booking        Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   closedAt       DateTime?    @db.Timestamptz(3)
+  /// How the client reached out: form | whatsapp | telegram | direct_booking | phone …
+  contactMethod  String?
+  /// Client-generated key of a landing-page form: a repeated submit returns the same lead.
+  idempotencyKey String?      @unique
+  attribution    MarketingAttribution?
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
 
@@ -580,6 +587,11 @@ model MarketingAttribution {
   booking          Booking?     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   tourRequestId    String?      @unique
   tourRequest      TourRequest? @relation(fields: [tourRequestId], references: [id], onDelete: Cascade)
+  /// A lead from a landing-page form.
+  leadId           String?      @unique
+  lead             Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  /// Landing page (slug) the request was sent from.
+  landingSlug      String?
   visitorId        String?
   sessionId        String?
   // Last touch (the visit that converted), flattened for reports.
@@ -632,4 +644,28 @@ model AdSpend {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([platform, dateFrom])
+}
+
+/// Landing page made of blocks in the CRM (served at /<slug>, Kazakh ones at /kk/<slug>).
+model LandingPage {
+  id              String   @id @default(cuid())
+  /// URL part, unique: video-podcast, reels-pack, promo-ads …
+  slug            String   @unique
+  /// ru | kk — the language of the page and of its address.
+  locale          String   @default("ru")
+  /// Shown in the CRM and used as <title>.
+  title           String
+  metaDescription String   @default("")
+  isPublished     Boolean  @default(false)
+  /// List in sitemap.xml and allow indexing (ad landings usually stay out).
+  indexable       Boolean  @default(false)
+  /// [{ id, type, ...fields }] — see lib/landing/blocks.ts.
+  blocks          Json     @default("[]")
+  /// Page-only tracking snippets [{ id, name, placement, category, code, enabled }].
+  scripts         Json     @default("[]")
+  updatedById     String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([isPublished])
 }
