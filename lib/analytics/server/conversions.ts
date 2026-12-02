@@ -58,7 +58,7 @@ export function hashPhone(e164: string | null | undefined, format: 'digits' | 'e
 export function skipReason(platform: ServerPlatform, c: ServerConversion, config: ServerAnalyticsConfig): string | null {
   if (!config[platform]) return 'not_configured';
   if (platform === 'ga4') {
-    if (c.event !== 'booking_confirmed') return 'browser_sends_this_event';
+    if (c.event !== 'purchase') return 'browser_sends_this_event';
     if (!c.consentAnalytics) return 'no_analytics_consent';
     if (!c.browserIds.gaClientId) return 'no_ga_client_id';
     return null;

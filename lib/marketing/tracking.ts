@@ -53,6 +53,7 @@ export const trackingSettingsSchema = z.object({
       BOOKING: opt(LABEL_RE, 'Метка конверсии Google Ads: 4–40 символов'),
       BEGIN: opt(LABEL_RE, 'Метка конверсии Google Ads: 4–40 символов'),
       CONTACT: opt(LABEL_RE, 'Метка конверсии Google Ads: 4–40 символов'),
+      PURCHASE: opt(LABEL_RE, 'Метка конверсии Google Ads: 4–40 символов'),
     })
     .prefault({}),
   googleAdsEnhanced: z.boolean().default(false),
@@ -122,7 +123,7 @@ export function effectiveEnv(env: Env, settings: TrackingSettings, secrets: Part
   put('NEXT_PUBLIC_GTM_ID', settings.gtmId);
   put('NEXT_PUBLIC_GA4_MEASUREMENT_ID', settings.ga4Id);
   put('NEXT_PUBLIC_GOOGLE_ADS_ID', settings.googleAdsId);
-  for (const k of ['LEAD', 'BOOKING', 'BEGIN', 'CONTACT'] as GoogleAdsKey[]) put(`NEXT_PUBLIC_GOOGLE_ADS_LABEL_${k}`, settings.googleAdsLabels[k]);
+  for (const k of ['LEAD', 'BOOKING', 'BEGIN', 'CONTACT', 'PURCHASE'] as GoogleAdsKey[]) put(`NEXT_PUBLIC_GOOGLE_ADS_LABEL_${k}`, settings.googleAdsLabels[k]);
   if (settings.googleAdsEnhanced) out.NEXT_PUBLIC_GOOGLE_ADS_ENHANCED_CONVERSIONS = 'true';
   put('NEXT_PUBLIC_META_PIXEL_ID', settings.metaPixelId);
   put('NEXT_PUBLIC_TIKTOK_PIXEL_ID', settings.tiktokPixelId);

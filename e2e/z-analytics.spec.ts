@@ -93,6 +93,9 @@ test('booking with consent: funnel events, server-confirmed completion and attri
   const slot = page.locator('label:has(input[name="time"])').last();
   await slot.click();
   await page.getByRole('button', { name: 'Указать контакты' }).click();
+  // Back to the schedule and forward again: one booking_step_back, no second view of a step.
+  await page.getByRole('button', { name: 'Назад', exact: true }).click();
+  await page.getByRole('button', { name: 'Указать контакты' }).click();
   await page.locator('#name').fill('Аналитика Тест');
   await page.locator('#phone').fill('+7 705 555 44 33');
   await page.getByRole('checkbox').check();
@@ -101,9 +104,30 @@ test('booking with consent: funnel events, server-confirmed completion and attri
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await expect
     .poll(() => sent.events.map((e) => e.name))
-    .toEqual(expect.arrayContaining(['begin_booking', 'booking_step_completed', 'select_booking_date', 'select_booking_time', 'form_start', 'form_submit', 'booking_completed']));
-  const completed = sent.events.find((e) => e.name === 'booking_completed')!;
-  expect(completed.params).toMatchObject({ booking_id: number, package_id: 'starter', service_id: 'small', currency: 'KZT', value: 20000 });
+    .toEqual(
+      expect.arrayContaining([
+        'booking_started',
+        'booking_step_viewed',
+        'booking_date_selected',
+        'booking_time_selected',
+        'booking_step_back',
+        'form_start',
+        'customer_details_completed',
+        'form_submit',
+        'booking_request_submitted',
+      ]),
+    );
+  const named = (n: string) => sent.events.filter((e) => e.name === n);
+  // Each step once (re-renders and going back do not repeat a view), the funnel starts once.
+  expect(named('booking_started')).toHaveLength(1);
+  expect(named('booking_step_viewed').map((e) => e.params?.step_name)).toEqual(['package', 'room', 'date_time', 'customer_details']);
+  expect(named('booking_step_back')).toHaveLength(1);
+  expect(named('booking_step_back')[0].params).toMatchObject({ step_name: 'date_time', step_number: 3, previous_step_number: 4 });
+  expect(named('booking_started')[0].params).toMatchObject({ studio_name: 'Shymkent Studio', step_number: 1, source: 'google', medium: 'cpc', campaign: 'e2e_search' });
+  const completed = named('booking_request_submitted')[0];
+  expect(completed.params).toMatchObject({ booking_id: number, package_id: 'starter', room_id: 'small', currency: 'KZT', value: 20000, studio_name: 'Shymkent Studio', gclid: 'Cj0K-e2e-gclid' });
+  // A request is not a payment.
+  expect(sent.events.some((e) => ['purchase', 'payment_success', 'booking_completed'].includes(e.name))).toBe(false);
   // No "abandoned" after a successful request.
   expect(sent.events.some((e) => e.name === 'booking_abandoned')).toBe(false);
   expect(JSON.stringify(sent.events)).not.toMatch(/Аналитика Тест|7055554433|555 44 33/);

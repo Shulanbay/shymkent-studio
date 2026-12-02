@@ -13,7 +13,7 @@ import { createBrowserAdapters, updateGoogleConsent, type BrowserAdapter, type T
 import { touchFromLanding, nextLastTouch, type AttributionPayload, type ClickIds, type Touch } from './attribution';
 import { CONSENT_COOKIE, CONSENT_MAX_AGE_DAYS, parseConsent, serializeConsent, type ConsentState } from './consent';
 import type { PublicAnalyticsConfig } from './config';
-import { INTERNAL_EVENTS, sanitizeParams, type AnalyticsEventName, type EventParams, type PlatformId } from './events';
+import { CLICK_ID_PARAMS, INTERNAL_EVENTS, sanitizeParams, type AnalyticsEventName, type EventParams, type PlatformId } from './events';
 
 const KEYS = {
   visitTouch: 'ss_touch',
@@ -52,6 +52,9 @@ interface State {
   oncePage: Set<string>;
   onceSession: Set<string>;
   lastPageKey: string | null;
+  /** Path of the last page_view: events of a newly opened page wait for its page_view. */
+  lastPagePath: string | null;
+  early: { name: AnalyticsEventName; params: Record<string, unknown>; opts: TrackOptions }[];
   outbox: { name: string; path: string; params: EventParams; at: string }[];
   flushTimer: ReturnType<typeof setTimeout> | null;
   listeners: Set<(c: ConsentState | null) => void>;
@@ -69,6 +72,8 @@ const state: State = {
   oncePage: new Set(),
   onceSession: new Set(),
   lastPageKey: null,
+  lastPagePath: null,
+  early: [],
   outbox: [],
   flushTimer: null,
   listeners: new Set(),
@@ -280,6 +285,17 @@ export function attributionPayload(eventId?: string): AttributionPayload {
   return payload;
 }
 
+/** Ad click ids of this visitor for event parameters — only with advertising consent. */
+export function clickIdParams(): Partial<Record<(typeof CLICK_ID_PARAMS)[number], string>> {
+  if (!state.consent?.advertising) return {};
+  const stored = getJson<{ at: number; ids: ClickIds }>('local', KEYS.clickIds);
+  const fresh = stored && Date.now() - stored.at < CLICK_ID_DAYS * 86_400_000 ? stored.ids : {};
+  const ids = { ...fresh, ...(getJson<ClickIds>('session', 'ss_cids_pending') ?? {}) };
+  const out: Partial<Record<(typeof CLICK_ID_PARAMS)[number], string>> = {};
+  for (const key of CLICK_ID_PARAMS) if (typeof ids[key] === 'string') out[key] = ids[key];
+  return out;
+}
+
 // ─── First-party collection (CRM dashboard) ─────────────────────────────────
 
 function firstPartyEnabled(): boolean {
@@ -352,13 +368,15 @@ export function flush(useBeacon = false) {
 
 // ─── Debug log (diagnostics in the CRM read it from this browser) ────────────
 
+/** Debug log: always in `next dev`; in production only after opening any page with ?analytics_debug=1 (no console output otherwise). */
 export function isDebug(): boolean {
-  return get('local', KEYS.debug) === '1';
+  return process.env.NODE_ENV === 'development' || get('local', KEYS.debug) === '1';
 }
 
 function debugLog(kind: string, data: Record<string, unknown>) {
   if (!isDebug()) return;
   console.info(`[analytics] ${kind}`, data);
+  if (get('local', KEYS.debug) !== '1') return;
   const log = getJson<unknown[]>('local', KEYS.log) ?? [];
   log.unshift({ kind, at: new Date().toISOString(), ...data });
   set('local', KEYS.log, JSON.stringify(log.slice(0, LOG_LIMIT)));
@@ -388,7 +406,13 @@ function dispatch(e: TrackedEvent, replay = false) {
  */
 export function track(name: AnalyticsEventName, params: Record<string, unknown> = {}, opts: TrackOptions = {}): string {
   const eventId = opts.eventId ?? newEventId();
-  if (typeof window === 'undefined' || !state.initialized) return eventId;
+  if (typeof window === 'undefined') return eventId;
+  // A page's own effects run before the analytics layer starts / records the page_view:
+  // keep those events and send them right after the page_view (pageView below).
+  if (name !== 'page_view' && (!state.initialized || (state.lastPagePath !== null && state.lastPagePath !== location.pathname))) {
+    if (state.early.length < PENDING_LIMIT) state.early.push({ name, params: { page_path: location.pathname, ...params }, opts: { ...opts, eventId } });
+    return eventId;
+  }
   if (opts.once) {
     const set = opts.scope === 'session' ? state.onceSession : state.oncePage;
     const key = `${name}:${opts.once}`;
@@ -401,7 +425,11 @@ export function track(name: AnalyticsEventName, params: Record<string, unknown> 
     page_title: document.title,
     locale: state.locale,
     traffic_source: touch ? (touch.channel === 'paid' ? `${touch.platform}_ads` : touch.platform) : undefined,
+    source: touch?.source,
+    medium: touch?.medium,
     campaign: touch?.campaign,
+    content: touch?.content,
+    term: touch?.term,
     ...params,
   });
   const event: TrackedEvent = { name, params: clean, eventId, ...(opts.hashedUserData ? { hashedUserData: opts.hashedUserData } : {}) };
@@ -418,9 +446,12 @@ export function track(name: AnalyticsEventName, params: Record<string, unknown> 
 export function pageView(pageKey: string) {
   if (state.lastPageKey === pageKey) return;
   state.lastPageKey = pageKey;
+  state.lastPagePath = location.pathname;
   state.oncePage.clear();
   state.pending = state.pending.filter((e) => e.name !== 'page_view');
   track('page_view', { page_location_type: pageKind(location.pathname) });
+  // Events the page recorded before its page_view (mount effects), in their order.
+  for (const e of state.early.splice(0)) track(e.name, e.params, e.opts);
 }
 
 function pageKind(path: string): string {

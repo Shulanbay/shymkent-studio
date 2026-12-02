@@ -48,26 +48,25 @@ ID ставить нельзя.
 | `page_view` | один раз на маршрут (в т.ч. клиентская навигация) | `components/analytics/AnalyticsProvider.tsx` |
 | `view_section` | секция видна наполовину (или на пол-экрана) | атрибут `data-analytics-section` на секциях главной, цен, комнат, контактов, тура |
 | `view_package` / `view_service` | карточка тарифа / комнаты в зоне видимости | `data-analytics-view` в `PricingSection`, `RoomsSection`, `RoomsList`, `RoomDetail` |
-| `select_package` | кнопка «Записаться» тарифа, выбор тарифа в форме | `PricingSection` (`data-analytics-click`), `BookingForm` |
-| `select_service` | выбор комнаты в форме | `BookingForm` |
+| `select_package` | кнопка «Записаться» тарифа | `PricingSection` (`data-analytics-click`) |
 | `click_book_now` | любая ссылка на `/book` (`/kk/book`) | автоматически по ссылкам |
 | `click_cta` | элементы с `data-analytics-click="click_cta"` | по разметке |
 | `click_phone` / `click_email` / `click_whatsapp` / `click_instagram` / `click_map` | ссылки `tel:`, `mailto:`, `wa.me`, `instagram.com`, карты | автоматически по ссылкам |
 | `form_start` | первое изменение формы брони / тура | `BookingForm`, `TourForm` |
 | `form_submit` | нажатие «Отправить» с валидными данными | `BookingForm`, `TourForm` |
-| `begin_booking` | первое действие в форме брони | `BookingForm` |
-| `booking_step_completed` | переход на следующий шаг (1 тариф → 2 комната → 3 дата/время → 4 контакты) | `BookingForm` |
-| `select_booking_date` / `select_booking_time` | выбор даты / времени | `BookingForm` |
-| `booking_abandoned` | ушли со страницы, начав и не отправив заявку | `BookingForm` (pagehide / уход со страницы) |
-| `booking_completed` | **только после ответа сервера** «заявка сохранена» (201), с номером `SS-…`, тарифом, комнатой и суммой, рассчитанной сервером | `BookingForm` |
+| `booking_started` … `booking_request_submitted` | воронка формы брони: шаги, выборы, возврат назад, контакты, заявка (только после ответа сервера 201, с номером `SS-…`) — **полный список и параметры: [docs/BOOKING_FUNNEL_ANALYTICS.md](docs/BOOKING_FUNNEL_ANALYTICS.md)** | `BookingForm` → `lib/analytics/booking.ts` |
+| `booking_abandoned` | ушли со страницы, начав выбирать и не отправив заявку | `BookingForm` (pagehide / уход со страницы) |
+| `begin_checkout`, `payment_failed`, `payment_cancelled` | страница оплаты `/pay/…`: нажали «Оплатить», банк отказал, вернулись без оплаты | `PayContent` |
+| `payment_success`, `purchase`, `booking_completed` | **только когда сервер подтвердил оплату в ePay**; один раз на бронь | `PayContent` → `reportConfirmedPayment` |
 | `generate_lead` | заявка на бесплатный тур сохранена сервером (`T-…`) | `TourForm` |
 | `view_gallery` | первое листание галереи на странице | `ImageSlider` |
 | `play_video` | запуск видео-примера | `ExamplesSection` |
 | `scroll_depth` | 25 / 50 / 75 / 90 % страницы, один раз на страницу | `AnalyticsProvider` |
-| `booking_confirmed` (только сервер) | сотрудник подтвердил бронь в CRM (или сразу завершил) | `lib/admin/bookings.ts` → outbox |
+| `purchase` (сервер) | первые деньги по брони: карта (Halyk ePay) или Kaspi / наличные / перевод, внесённые в CRM | `lib/payments/card.ts`, `lib/admin/payments.ts` → outbox |
 
-Нажатие кнопки никогда не считается бронированием: `booking_completed` отправляется только после
-ответа сервера, `booking_confirmed` / Purchase — только при подтверждении в CRM.
+Нажатие кнопки никогда не считается бронированием: `booking_request_submitted` отправляется только после
+ответа сервера, `purchase` / Purchase — только после подтверждённой оплаты (подтверждение брони в CRM
+само по себе покупкой больше не считается).
 
 ### Стандартные события платформ
 
@@ -77,10 +76,11 @@ ID ставить нельзя.
 | view_service / view_package | как есть | ViewContent | ViewContent | ViewContent | VIEW_CONTENT | — |
 | click_book_now / click_cta | как есть | ClickBookNow (custom) | ClickButton | — | CTA | — |
 | click_whatsapp / click_phone | как есть | Contact | Contact | Custom «Contact» | CONTACT | CONTACT |
-| begin_booking | как есть | InitiateCheckout | InitiateCheckout | AddToCart | BEGIN_BOOKING | BEGIN |
+| booking_started | как есть | StartBooking (custom) | — | AddToCart | BEGIN_BOOKING | BEGIN |
+| begin_checkout (страница оплаты) | begin_checkout | InitiateCheckout | InitiateCheckout | — | — | — |
 | generate_lead (тур) | как есть | Lead | SubmitForm | SignUp | LEAD | LEAD |
-| booking_completed (заявка) | как есть | Schedule | PlaceAnOrder | Lead | BOOKING | BOOKING |
-| booking_confirmed (CRM) | purchase (MP) | Purchase | CompletePayment | Purchase | PURCHASE | импорт из GA4 / CSV |
+| booking_request_submitted (заявка) | как есть | Schedule | PlaceAnOrder | Lead | BOOKING | BOOKING |
+| purchase (оплата; браузер + сервер) | purchase (+ MP) | Purchase | CompletePayment | Purchase | PURCHASE | PURCHASE |
 
 \* у X каждое событие создаётся в Events Manager и имеет свой id (`tw-xxxxx-yyyyy`), переменные `NEXT_PUBLIC_X_EVENT_*`.
 \** у Google Ads — метки конверсий `NEXT_PUBLIC_GOOGLE_ADS_LABEL_*`.
@@ -140,7 +140,7 @@ GTM — только для дополнительных тегов. **Не со
 1. analytics.google.com → Admin → Create property (часовой пояс: Asia/Almaty, валюта: KZT) → Web stream `https://shymkent.studio` → `G-…` в `NEXT_PUBLIC_GA4_MEASUREMENT_ID`.
 2. В Web stream отключите **Enhanced measurement → Page views на изменениях истории** (page_view отправляет сайт сам, иначе дубль); остальное можно оставить.
 3. Data streams → Measurement Protocol API secrets → Create → значение в `GA4_API_SECRET` (подтверждённые брони приходят событием `purchase`).
-4. Admin → Events → отметьте как **Key events**: `generate_lead`, `booking_completed`, `purchase`; по желанию `begin_booking`, `click_whatsapp`.
+4. Admin → Events → отметьте как **Key events**: `purchase`, `booking_request_submitted`, `generate_lead`; по желанию `begin_checkout`, `booking_started`, `click_whatsapp`.
 5. Admin → Custom definitions → Custom dimensions (scope Event): `package_id`, `service_id`, `section_name`, `button_location`, `booking_step`, `traffic_source`, `campaign`.
 6. Data retention → 14 months.
 
@@ -227,7 +227,7 @@ Email/телефон — только хэши и только при `ADS_SEND_
 
 ## 10. Конверсии и аудитории ретаргетинга
 
-**Основные конверсии (для оптимизации):** подтверждённая бронь (Purchase / CompletePayment / purchase), заявка на бронь (Schedule / PlaceAnOrder / Lead-Reddit / booking_completed), заявка на тур (Lead / SubmitForm / SignUp / generate_lead).
+**Основные конверсии (для оптимизации):** оплаченная бронь (Purchase / CompletePayment / purchase), заявка на бронь (Schedule / PlaceAnOrder / Lead-Reddit / booking_request_submitted), заявка на тур (Lead / SubmitForm / SignUp / generate_lead).
 **Вспомогательные:** начало брони, клик WhatsApp/звонок, просмотр тарифов.
 
 | Аудитория | Meta (Custom Audience → Website) | Google (GA4 Audiences) | TikTok / Reddit / X |
@@ -235,8 +235,8 @@ Email/телефон — только хэши и только при `ADS_SEND_
 | Все посетители | All website visitors, 180 дней | All users | Website traffic — all visitors |
 | Смотрели комнату / тариф | ViewContent, content_ids = small / pro … | Event `view_service` / `view_package`, параметр `service_id` / `package_id` | ViewContent |
 | Смотрели цены | URL contains `/pricing` или ViewContent с content_category=tariff | `page_location` contains `/pricing` или `view_package` | URL `/pricing` |
-| Начали бронирование | InitiateCheckout | `begin_booking` | InitiateCheckout / AddToCart / Begin booking |
-| Не завершили бронирование | InitiateCheckout **минус** Schedule, 14 дней | `begin_booking` и **не** `booking_completed` (sequence / exclusion) | InitiateCheckout минус PlaceAnOrder / Lead |
+| Начали бронирование | StartBooking (custom) | `booking_started` | AddToCart / Begin booking |
+| Не завершили бронирование | StartBooking **минус** Schedule, 14 дней | `booking_started` и **не** `booking_request_submitted` (sequence / exclusion) | AddToCart минус PlaceAnOrder / Lead |
 | Подтверждённые клиенты | Purchase, 540 дней | `purchase` | CompletePayment / Purchase |
 | Исключение уже забронировавших | в каждой кампании на привлечение: Exclude → «Schedule 30 дн» + «Purchase 540 дн» | Exclude audience `purchasers` | Exclude Purchase / CompletePayment |
 | Lookalike | Lookalike 1–3 % Казахстан от «Purchase 180 дн» (нужно ≥ 100 событий; до этого — от «Schedule») | Similar segments / Optimized targeting на конверсии `purchase` | Lookalike от CompletePayment / Purchase |
@@ -246,7 +246,7 @@ Email/телефон — только хэши и только при `ADS_SEND_
 ### GTM Preview
 1. tagmanager.google.com → Preview → `https://shymkent.studio/?analytics_debug=1`.
 2. Пока нет выбора в баннере — в Consent у всех storage `denied`, теги Google не загружаются (режим basic).
-3. «Принять все» → события `consent_update`, затем `page_view`, `view_section`… ; пройдите бронь → `begin_booking`, шаги, `booking_completed` (только после «Заявка отправлена»).
+3. «Принять все» → события `consent_update`, затем `page_view`, `view_section`… ; пройдите бронь → `booking_started`, `booking_step_viewed` по шагам, `booking_request_submitted` (только после «Заявка отправлена»). Подробная проверка воронки и оплаты — docs/BOOKING_FUNNEL_ANALYTICS.md.
 
 ### GA4 DebugView
 Admin → DebugView. Откройте сайт с `?analytics_debug=1` (или включите режим отладки в CRM → Аналитика → Диагностика) и с расширением Google Tag Assistant. Подтверждённая бронь: подтвердите тестовую бронь в CRM — через 1–5 минут (очередь интеграций) событие `purchase` появится в Realtime.

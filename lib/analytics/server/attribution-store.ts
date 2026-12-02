@@ -97,7 +97,7 @@ export async function recordRequestAttribution(
           : 'tourRequestId' in target
             ? { entityType: 'TourRequest' as const, entityId: target.tourRequestId }
             : { entityType: 'Lead' as const, entityId: target.leadId };
-      return enqueueJobs(tx, conversionJobs(entity.entityType === 'Booking' ? 'booking_completed' : 'generate_lead', entity, platforms));
+      return enqueueJobs(tx, conversionJobs(entity.entityType === 'Booking' ? 'booking_request_submitted' : 'generate_lead', entity, platforms));
     });
   } catch (error) {
     log.warn('analytics.attribution.save_failed', { error });
@@ -105,9 +105,16 @@ export async function recordRequestAttribution(
   }
 }
 
-/** Booking confirmed in the CRM → server-side Purchase / CompletePayment (inside the business transaction). */
-export async function enqueueBookingConfirmed(db: Db, bookingId: string, configArg?: ServerAnalyticsConfig): Promise<string[]> {
+/**
+ * The studio received money for a booking (card via Halyk ePay, or Kaspi / cash recorded in the CRM)
+ * → server-side purchase (GA4 Measurement Protocol, Meta Purchase, TikTok CompletePayment, …).
+ * Call it inside the payment transaction; the idempotency key sends it once per booking however
+ * many payments follow, and the job re-checks at send time that the booking is still paid.
+ */
+export async function enqueuePurchase(db: Db, bookingId: string, configArg?: ServerAnalyticsConfig): Promise<string[]> {
+  const booking = await db.booking.findUnique({ where: { id: bookingId }, select: { paidAmount: true } });
+  if (!booking || booking.paidAmount <= 0) return [];
   const platforms = enabledServerPlatforms(configArg ?? (await getServerAnalyticsConfig()));
   if (!platforms.length) return [];
-  return enqueueJobs(db, conversionJobs('booking_confirmed', { entityType: 'Booking', entityId: bookingId }, platforms));
+  return enqueueJobs(db, conversionJobs('purchase', { entityType: 'Booking', entityId: bookingId }, platforms));
 }

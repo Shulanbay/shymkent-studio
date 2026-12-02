@@ -1,7 +1,6 @@
 import 'server-only';
 import type { BookingStatus, Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { enqueueBookingConfirmed } from '@/lib/analytics/server/attribution-store';
 import { logActivity } from '@/lib/activity';
 import { checkSlot } from '@/lib/availability';
 import type { SessionUser } from '@/lib/auth/service';
@@ -137,14 +136,9 @@ export async function changeBookingStatus(db: PrismaClient, actor: SessionUser, 
       await createTasksForBooking(tx, booking.id, actor.id);
       await advanceLinkedLead(tx, { bookingId: booking.id }, 'WON', actor.id, 'booking confirmed');
       const ctx = await lifecycleCtx(tx, booking.client.email);
+      // The ad platforms' "purchase" is sent when money arrives (lib/admin/payments.ts, lib/payments/card.ts), not here.
       const jobIds = await enqueueJobs(tx, bookingConfirmedJobs(booking.id, booking.startAt, new Date(), ctx, await getReminderRules(tx)));
-      // Server-side "Purchase" for the ad platforms (once per booking; skipped without advertising consent).
-      jobIds.push(...(await enqueueBookingConfirmed(tx, booking.id)));
       return { jobIds };
-    }
-    if (status === 'COMPLETED') {
-      // A booking completed without passing through CONFIRMED still counts once.
-      return { jobIds: [...(await syncCalendar(tx, booking.id)), ...(await enqueueBookingConfirmed(tx, booking.id))] };
     }
     return { jobIds: await syncCalendar(tx, booking.id) };
   });

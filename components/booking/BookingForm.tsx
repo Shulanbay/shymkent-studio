@@ -7,6 +7,7 @@ import { useLanguage } from '@/components/LanguageContext';
 import { useCancellationPolicy } from '@/components/PolicyContext';
 import { formatDayLabel, formatTimeRange } from '@/lib/booking-dates';
 import { createAvailabilityLoader } from '@/lib/booking/availability-client';
+import { STEP_BY_NUMBER, stepParams, trackBookingEvent, type BookingItemParams } from '@/lib/analytics/booking';
 import { attributionPayload, flush, newEventId, sha256, track, wantsEnhancedConversions } from '@/lib/analytics/client';
 import { formatKzPhone, normalizeKzPhone } from '@/lib/phone';
 import { policyTexts } from '@/lib/policy';
@@ -30,7 +31,6 @@ import { ServiceStep } from './ServiceStep';
 
 const TOTAL_STEPS = 4;
 const SUCCESS = TOTAL_STEPS + 1;
-const STEP_NAMES = ['', 'package', 'room', 'schedule', 'contacts'];
 const SLOT_ERROR_CODES = new Set(['SLOT_TAKEN', 'PAST', 'TOO_SOON', 'TOO_FAR', 'CLOSED', 'OUTSIDE_HOURS', 'OFF_GRID', 'INVALID_DATE']);
 
 function newKey(): string {
@@ -78,8 +78,9 @@ export function BookingForm() {
   const idempotencyKey = useRef('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const loader = useMemo(() => createAvailabilityLoader(), []);
-  // Analytics: one booking flow per mount; completed only when the server has saved the request.
-  const flow = useRef({ begun: false, completed: false, step: 1 });
+  // Analytics (lib/analytics/booking.ts): one booking flow per mount, keyed by the request's idempotency key.
+  // `engaged` = the visitor chose something or moved on; `completed` = the server saved the request.
+  const flow = useRef({ engaged: false, completed: false, step: 1 });
 
   const service = catalog.services.find((s) => s.slug === serviceSlug);
   const room = catalog.rooms.find((r) => r.slug === roomSlug);
@@ -88,27 +89,30 @@ export function BookingForm() {
   const normalizedPhone = normalizeKzPhone(contact.phone);
   flow.current.step = step;
 
-  const serviceParams = (slug = serviceSlug) => {
+  const packageParams = (slug = serviceSlug): BookingItemParams => {
     const s = catalog.services.find((x) => x.slug === slug);
     return s ? { package_id: s.slug, package_name: language === 'kk' ? s.nameKk : s.nameRu } : {};
   };
-  const roomParams = (slug = roomSlug) => {
+  const roomParams = (slug = roomSlug): BookingItemParams => {
     const r = catalog.rooms.find((x) => x.slug === slug);
-    return r ? { service_id: r.slug, service_name: language === 'kk' ? r.nameKk : r.nameRu } : {};
+    return r ? { room_id: r.slug, room_name: language === 'kk' ? r.nameKk : r.nameRu } : {};
   };
-  const begin = () => {
-    if (flow.current.begun) return;
-    flow.current.begun = true;
-    track('begin_booking', { ...serviceParams(), ...roomParams(), value: service?.basePrice, booking_step: step }, { once: idempotencyKey.current || 'booking' });
+  const items = (): BookingItemParams => ({ ...packageParams(), ...roomParams() });
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const basePriceRef = useRef(service?.basePrice);
+  basePriceRef.current = service?.basePrice;
+  const engage = () => {
+    flow.current.engaged = true;
   };
 
   // Left with a started, unfinished request (another page, closed tab).
   useEffect(() => {
     const abandoned = () => {
       const f = flow.current;
-      if (!f.begun || f.completed) return;
+      if (!f.engaged || f.completed || !STEP_BY_NUMBER[f.step]) return;
       f.completed = true;
-      track('booking_abandoned', { booking_step: f.step, booking_step_name: STEP_NAMES[f.step] });
+      trackBookingEvent('booking_abandoned', stepParams(STEP_BY_NUMBER[f.step]));
       flush(true);
     };
     window.addEventListener('pagehide', abandoned);
@@ -121,8 +125,24 @@ export function BookingForm() {
   // "Today" is the studio's day (Asia/Almaty), not the device's.
   useEffect(() => {
     setToday(todayInStudio());
-    idempotencyKey.current = newKey();
+    // Kept across React Strict Mode's second effect run, so the flow (and its once-keys) stays the same.
+    if (!idempotencyKey.current) idempotencyKey.current = newKey();
   }, []);
+
+  // The visitor sees a step: booking_started (first step of the flow) and booking_step_viewed,
+  // each once per flow — re-renders, Strict Mode and going back do not repeat them.
+  useEffect(() => {
+    const name = STEP_BY_NUMBER[step];
+    if (!name || step > TOTAL_STEPS) return;
+    if (!idempotencyKey.current) idempotencyKey.current = newKey();
+    const flowId = idempotencyKey.current;
+    const chosen = itemsRef.current();
+    if (step === 1) {
+      const value = basePriceRef.current;
+      trackBookingEvent('booking_started', { ...stepParams(name), ...chosen, ...(value ? { value, currency: 'KZT' as const } : {}) }, { once: `${flowId}:started` });
+    }
+    trackBookingEvent('booking_step_viewed', { ...stepParams(name), ...chosen }, { once: `${flowId}:step:${step}` });
+  }, [step]);
   useEffect(() => () => loader.abort(), [loader]);
 
   // Keep dependent fields valid when the tariff or room changes.
@@ -179,8 +199,12 @@ export function BookingForm() {
     }
     setSubmitting(true);
     setSubmitError(null);
-    begin();
-    track('form_submit', { form_name: 'booking', ...serviceParams(), ...roomParams() });
+    trackBookingEvent(
+      'customer_details_completed',
+      { ...stepParams('customer_details'), ...items(), selected_date: date, selected_time: time, duration, ...(price?.ok ? { value: price.total, currency: 'KZT' as const } : {}) },
+      { once: `${idempotencyKey.current}:details` },
+    );
+    track('form_submit', { form_name: 'booking', ...items() });
     // The same id goes to the server for Conversions API de-duplication.
     const leadEventId = newEventId();
     try {
@@ -215,15 +239,14 @@ export function BookingForm() {
                 sha256_phone_number: normalizedPhone ? await sha256(normalizedPhone) : undefined,
               }
             : undefined;
-          track(
-            'booking_completed',
+          trackBookingEvent(
+            'booking_request_submitted',
             {
               booking_id: data.bookingNumber,
-              ...serviceParams(),
-              ...roomParams(),
-              booking_date: date,
-              booking_time: time,
-              duration_minutes: duration,
+              ...items(),
+              selected_date: date,
+              selected_time: time,
+              duration,
               participants,
               value: data.total ?? (price?.ok ? price.total : undefined),
               currency: 'KZT',
@@ -291,11 +314,9 @@ export function BookingForm() {
   const nextLabels = ['', t('booking.toRoom'), t('booking.toSchedule'), t('booking.toContacts')];
   const goTo = (next: number) => {
     setSubmitError((current) => (current?.slotProblem && next !== 3 ? null : current));
-    if (next > step) {
-      begin();
-      track('booking_step_completed', { booking_step: step, booking_step_name: STEP_NAMES[step], ...serviceParams(), ...roomParams() }, { once: `${idempotencyKey.current}:${step}` });
-    }
+    if (next !== step) engage();
     setStep(next);
+    if (next < step && STEP_BY_NUMBER[next]) trackBookingEvent('booking_step_back', { ...stepParams(STEP_BY_NUMBER[next]), previous_step_number: step });
   };
 
   return (
@@ -334,11 +355,12 @@ export function BookingForm() {
                   services={catalog.services}
                   value={serviceSlug}
                   onChange={(s) => {
-                    begin();
-                    track('select_package', { ...serviceParams(s.slug), value: s.basePrice });
+                    const changed = s.slug !== serviceSlug;
                     setServiceSlug(s.slug);
                     // A new tariff starts from its base duration (and base price).
                     setDuration(s.defaultDuration);
+                    engage();
+                    if (changed) trackBookingEvent('booking_package_selected', { ...roomParams(), ...packageParams(s.slug), package_id: s.slug, value: s.basePrice, currency: 'KZT' });
                   }}
                   whatsappHref={whatsappHref}
                   language={language}
@@ -350,12 +372,16 @@ export function BookingForm() {
                   rooms={catalog.rooms}
                   value={roomSlug}
                   onChange={(slug) => {
-                    begin();
-                    track('select_service', roomParams(slug));
+                    const changed = slug !== roomSlug;
                     setRoomSlug(slug);
+                    engage();
+                    if (changed) trackBookingEvent('booking_room_selected', { ...packageParams(), ...roomParams(slug), room_id: slug, participants });
                   }}
                   participants={participants}
-                  onParticipants={setParticipants}
+                  onParticipants={(n) => {
+                    engage();
+                    setParticipants(n);
+                  }}
                   capacity={room.capacity}
                   language={language}
                   t={t}
@@ -368,22 +394,32 @@ export function BookingForm() {
                   contextLine={`${roomName} · ${serviceName.split(' — ')[0]} · ${duration} ${t('booking.minutes')}`}
                   durations={durations}
                   duration={duration}
-                  onDuration={setDuration}
+                  onDuration={(next) => {
+                    if (next === duration) return;
+                    setDuration(next);
+                    engage();
+                    const nextPrice = computeBookingPrice(service, next);
+                    trackBookingEvent('booking_duration_selected', { ...items(), duration: next, ...(nextPrice.ok ? { value: nextPrice.total, currency: 'KZT' as const } : {}) });
+                  }}
                   date={date}
                   onDate={(next) => {
-                    if (next !== date) {
-                      setTime('');
-                      track('select_booking_date', { booking_date: next, ...serviceParams(), ...roomParams() });
-                    }
                     setTimeReset(false);
                     setDate(next);
+                    if (next !== date) {
+                      setTime('');
+                      engage();
+                      trackBookingEvent('booking_date_selected', { ...items(), selected_date: next });
+                    }
                   }}
                   time={time}
                   onTime={(next) => {
                     setTimeReset(false);
                     setSubmitError(null);
-                    if (next && next !== time) track('select_booking_time', { booking_date: date, booking_time: next, duration_minutes: duration, ...serviceParams(), ...roomParams() });
                     setTime(next);
+                    if (next && next !== time) {
+                      engage();
+                      trackBookingEvent('booking_time_selected', { ...items(), selected_date: date, selected_time: next, duration });
+                    }
                   }}
                   today={today}
                   maxDate={today ? addDays(today, catalog.maxAdvanceDays) : ''}
@@ -400,6 +436,7 @@ export function BookingForm() {
                   <ContactStep
                     values={contact}
                     onChange={(patch) => {
+                      engage();
                       track('form_start', { form_name: 'booking' }, { once: idempotencyKey.current || 'booking', scope: 'session' });
                       setContact((current) => ({ ...current, ...patch }));
                     }}

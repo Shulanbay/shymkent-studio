@@ -65,7 +65,7 @@ export function TrackingEditor({ initial, envIds }: { initial: TrackingSettings;
           <Field id={id('gtm')} label="Google Tag Manager ID" placeholder="GTM-XXXXXXX" value={s.gtmId ?? ''} onChange={(v) => set('gtmId', v)} hint={envHint('NEXT_PUBLIC_GTM_ID')} />
           <Field id={id('ga4')} label="GA4 Measurement ID" placeholder="G-XXXXXXXXXX" value={s.ga4Id ?? ''} onChange={(v) => set('ga4Id', v)} hint={envHint('NEXT_PUBLIC_GA4_MEASUREMENT_ID')} />
           <Field id={id('ads')} label="Google Ads ID" placeholder="AW-123456789" value={s.googleAdsId ?? ''} onChange={(v) => set('googleAdsId', v)} hint={envHint('NEXT_PUBLIC_GOOGLE_ADS_ID')} />
-          {(['BOOKING', 'LEAD', 'BEGIN', 'CONTACT'] as const).map((k) => (
+          {(['PURCHASE', 'BOOKING', 'LEAD', 'BEGIN', 'CONTACT'] as const).map((k) => (
             <Field key={k} id={id(`lbl-${k}`)} label={t(`mk.adsLabel.${k}`)} placeholder="AbCdEfGhIj" value={s.googleAdsLabels[k] ?? ''} onChange={(v) => set('googleAdsLabels', { ...s.googleAdsLabels, [k]: v })} />
           ))}
           <label className="flex items-center gap-2 self-end pb-2 text-sm">

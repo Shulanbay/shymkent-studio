@@ -5,14 +5,12 @@ import { formatBookingNumber, formatTourNumber } from '@/lib/public/schemas';
 import type { Transports } from '@/lib/outbox/transports';
 import { SERVER_PLATFORMS, type ServerPlatform } from '../config';
 import { getServerAnalyticsConfig } from '@/lib/marketing/tracking-store';
-import { SERVER_EVENT_NAMES, type ServerEventName } from '../events';
+import { LEGACY_SERVER_EVENTS, SERVER_EVENT_NAMES, purchaseEventId, type ServerEventName } from '../events';
 import { buildConversionRequest, hashEmail, hashPhone, skipReason, type ServerConversion } from './conversions';
 
 // Outbox handler for 'marketing.conversion' jobs. It re-reads the booking /
 // tour and its attribution when it runs, so a conversion is never sent for a
-// visitor who did not allow advertising, or for a booking that is no longer confirmed.
-
-const CONFIRMED = new Set(['CONFIRMED', 'COMPLETED']);
+// visitor who did not allow advertising, or for a purchase whose money was refunded.
 
 function localized(path: string, locale: 'RU' | 'KK') {
   return `${getSiteUrl()}${locale === 'KK' ? `/kk${path}` : path}`;
@@ -27,16 +25,23 @@ export async function loadConversion(db: PrismaClient, job: Pick<IntegrationJob,
     });
     if (!b) return 'booking_not_found';
     if (!b.attribution) return 'no_attribution';
-    if (event === 'booking_confirmed' && !CONFIRMED.has(b.status)) return 'not_confirmed';
+    const number = formatBookingNumber(b.bookingNumber);
+    let paidAt: Date | null = null;
+    if (event === 'purchase') {
+      if (b.paidAmount <= 0) return 'not_paid';
+      const first = await db.payment.findFirst({ where: { bookingId: b.id, kind: 'PAYMENT', status: 'PAID' }, orderBy: { paidAt: 'asc' }, select: { paidAt: true } });
+      paidAt = first?.paidAt ?? new Date();
+    }
     const a = b.attribution;
     return {
       event,
-      eventId: event === 'booking_confirmed' ? `confirmed-${b.id}` : (a.eventId ?? `booking-${b.id}`),
-      eventTime: event === 'booking_confirmed' ? new Date() : b.createdAt,
+      // purchase: the same id as the payment page's browser event (purchaseEventId), so each platform counts it once.
+      eventId: event === 'purchase' ? purchaseEventId(number) : (a.eventId ?? `booking-${b.id}`),
+      eventTime: paidAt ?? b.createdAt,
       sourceUrl: localized('/book', b.locale),
       value: b.totalAmount,
       currency: 'KZT',
-      orderId: formatBookingNumber(b.bookingNumber),
+      orderId: number,
       contentId: b.service.slug,
       contentName: b.service.nameRu,
       clickIds: (a.clickIds ?? {}) as Record<string, string>,
@@ -87,7 +92,7 @@ export async function loadConversion(db: PrismaClient, job: Pick<IntegrationJob,
 
 export async function handleConversionJob(db: PrismaClient, job: IntegrationJob, t: Transports): Promise<string> {
   const payload = (job.payload ?? {}) as { event?: string; platform?: string };
-  const event = payload.event as ServerEventName;
+  const event = (LEGACY_SERVER_EVENTS[payload.event ?? ''] ?? payload.event) as ServerEventName;
   const platform = payload.platform as ServerPlatform;
   if (!(SERVER_EVENT_NAMES as readonly string[]).includes(event) || !SERVER_PLATFORMS.includes(platform)) return 'skipped: invalid_payload';
   const conversion = await loadConversion(db, job, event);

@@ -73,7 +73,7 @@ describe('dynamic CSP', () => {
 
 describe('Pinterest Conversions API', () => {
   const conv: ServerConversion = {
-    event: 'booking_confirmed',
+    event: 'purchase',
     eventId: 'evt-pin-0001',
     eventTime: new Date('2026-11-26T10:00:00Z'),
     sourceUrl: 'https://shymkent.studio/book',
@@ -95,7 +95,7 @@ describe('Pinterest Conversions API', () => {
     expect(r.headers.Authorization).toBe('Bearer pina_secret_token');
     const body = JSON.parse(r.body);
     const ev = body.data[0];
-    expect(ev.event_name).toBe(PINTEREST_EVENTS.booking_confirmed);
+    expect(ev.event_name).toBe(PINTEREST_EVENTS.purchase);
     expect(ev.event_id).toBe('evt-pin-0001');
     expect(ev.action_source).toBe('web');
     expect(ev.user_data.click_id).toBe('dj0yJnU9abcdef');

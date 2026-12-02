@@ -48,7 +48,8 @@ describe('event parameters never carry personal data', () => {
   it('accepts only public request numbers as booking_id and real dates/times', () => {
     expect(sanitizeParams({ booking_id: 'SS-00012' }).booking_id).toBe('SS-00012');
     expect(sanitizeParams({ booking_id: 'cuid1234567' }).booking_id).toBeUndefined();
-    expect(sanitizeParams({ booking_date: '2026-11-20', booking_time: '15:30' })).toEqual({ booking_date: '2026-11-20', booking_time: '15:30' });
+    expect(sanitizeParams({ selected_date: '2026-11-20', selected_time: '15:30' })).toEqual({ selected_date: '2026-11-20', selected_time: '15:30' });
+    expect(sanitizeParams({ selected_date: 'tomorrow', selected_time: '3pm' })).toEqual({});
   });
 
   it('normalises money: whole tenge, KZT by default', () => {
@@ -58,7 +59,7 @@ describe('event parameters never carry personal data', () => {
   });
 
   it('defines every required event', () => {
-    for (const e of ['page_view', 'view_section', 'view_service', 'view_package', 'select_service', 'select_package', 'click_cta', 'click_book_now', 'form_start', 'form_submit', 'generate_lead', 'begin_booking', 'select_booking_date', 'select_booking_time', 'booking_step_completed', 'booking_abandoned', 'booking_completed', 'click_phone', 'click_email', 'click_instagram', 'click_whatsapp', 'click_map', 'view_gallery', 'play_video', 'scroll_depth']) {
+    for (const e of ['page_view', 'view_section', 'view_service', 'view_package', 'select_service', 'select_package', 'click_cta', 'click_book_now', 'form_start', 'form_submit', 'generate_lead', 'booking_started', 'booking_step_viewed', 'booking_room_selected', 'booking_date_selected', 'booking_time_selected', 'booking_step_back', 'customer_details_completed', 'booking_request_submitted', 'begin_checkout', 'payment_success', 'payment_failed', 'payment_cancelled', 'purchase', 'booking_abandoned', 'booking_completed', 'click_phone', 'click_email', 'click_instagram', 'click_whatsapp', 'click_map', 'view_gallery', 'play_video', 'scroll_depth']) {
       expect(EVENT_NAMES).toContain(e);
     }
   });
@@ -220,16 +221,19 @@ describe('platform event mapping', () => {
     expect(META_EVENTS.page_view?.event).toBe('PageView');
     expect(META_EVENTS.view_service?.event).toBe('ViewContent');
     expect(META_EVENTS.generate_lead?.event).toBe('Lead');
-    expect(META_EVENTS.booking_completed?.event).toBe('Schedule');
-    expect(META_EVENTS.booking_confirmed?.event).toBe('Purchase');
-    expect(META_EVENTS.begin_booking?.event).toBe('InitiateCheckout');
+    expect(META_EVENTS.booking_request_submitted?.event).toBe('Schedule');
+    expect(META_EVENTS.purchase?.event).toBe('Purchase');
+    expect(META_EVENTS.begin_checkout?.event).toBe('InitiateCheckout');
+    // Only the purchase is a Purchase: payment_success / booking_completed are GA4 / GTM events.
+    expect(META_EVENTS.payment_success).toBeUndefined();
+    expect(META_EVENTS.booking_completed).toBeUndefined();
     expect(TIKTOK_EVENTS.generate_lead).toBe('SubmitForm');
     expect(TIKTOK_EVENTS.click_book_now).toBe('ClickButton');
     expect(TIKTOK_EVENTS.click_whatsapp).toBe('Contact');
-    expect(TIKTOK_EVENTS.booking_confirmed).toBe('CompletePayment');
+    expect(TIKTOK_EVENTS.purchase).toBe('CompletePayment');
     expect(redditApiType(REDDIT_EVENTS.page_view!)).toBe('PAGE_VISIT');
-    expect(redditApiType(REDDIT_EVENTS.begin_booking!)).toBe('ADD_TO_CART');
-    expect(redditApiType(REDDIT_EVENTS.booking_confirmed!)).toBe('PURCHASE');
+    expect(redditApiType(REDDIT_EVENTS.booking_started!)).toBe('ADD_TO_CART');
+    expect(redditApiType(REDDIT_EVENTS.purchase!)).toBe('PURCHASE');
     expect(redditApiType(REDDIT_EVENTS.generate_lead!)).toBe('SIGN_UP');
   });
 });
@@ -253,7 +257,7 @@ describe('server-side conversion requests', () => {
     X_ADS_ACCESS_TOKEN_SECRET: 'ats',
   });
   const conv: ServerConversion = {
-    event: 'booking_completed',
+    event: 'booking_request_submitted',
     eventId: 'evt-1234-5678',
     eventTime: new Date('2026-11-20T10:00:00Z'),
     sourceUrl: 'https://shymkent.studio/book',
@@ -335,9 +339,9 @@ describe('server-side conversion requests', () => {
     expect(createHmac).toBeTypeOf('function');
   });
 
-  it('GA4 Measurement Protocol only for confirmed bookings (the browser already sends the rest)', () => {
+  it('GA4 Measurement Protocol only for the purchase (the browser already sends the rest)', () => {
     expect(skipReason('ga4', conv, config)).toBe('browser_sends_this_event');
-    const confirmed = { ...conv, event: 'booking_confirmed' as const, browserIds: { gaClientId: '123.456' } };
+    const confirmed = { ...conv, event: 'purchase' as const, browserIds: { gaClientId: '123.456' } };
     expect(skipReason('ga4', confirmed, config)).toBeNull();
     const r = ga4Request(confirmed, config.ga4!, true);
     expect(r.url).toMatch(/^https:\/\/www\.google-analytics\.com\/debug\/mp\/collect\?measurement_id=G-ABCDEF1234&api_secret=ga-secret$/);

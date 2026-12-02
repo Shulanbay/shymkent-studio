@@ -11,7 +11,7 @@ const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 
 /** Events that are a click on a button. */
 export const CLICK_EVENTS = ['click_cta', 'click_book_now', 'select_package', 'click_phone', 'click_email', 'click_whatsapp', 'click_instagram', 'click_telegram', 'click_map'];
-const CONVERSIONS = ['booking_completed', 'generate_lead'];
+const CONVERSIONS = ['booking_request_submitted', 'purchase', 'booking_completed', 'generate_lead'];
 
 export interface ButtonRow {
   buttonId: string;

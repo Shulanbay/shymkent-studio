@@ -3,6 +3,7 @@ import type { BookingPaymentStatus, PaymentMethod, Prisma, PrismaClient } from '
 import { z } from 'zod';
 import { logActivity } from '@/lib/activity';
 import type { SessionUser } from '@/lib/auth/service';
+import { enqueuePurchase } from '@/lib/analytics/server/attribution-store';
 import { getEffectiveIntegrationConfig } from '@/lib/integrations/effective';
 import { bookingChangedJobs, enqueueJobs, paymentLinkJobs } from '@/lib/outbox/jobs';
 import { isUniqueViolation } from '@/lib/bookings/shared';
@@ -99,7 +100,11 @@ async function withRequestKey<T extends { payment: unknown; booking: unknown; jo
 }
 
 async function syncIntegrations(tx: Tx, bookingId: string) {
-  return enqueueJobs(tx, bookingChangedJobs(bookingId, `payment:${Date.now()}`, await getEffectiveIntegrationConfig(tx)));
+  return [
+    ...(await enqueueJobs(tx, bookingChangedJobs(bookingId, `payment:${Date.now()}`, await getEffectiveIntegrationConfig(tx)))),
+    // First money received (Kaspi, cash, transfer recorded here) → analytics "purchase", once per booking.
+    ...(await enqueuePurchase(tx, bookingId)),
+  ];
 }
 
 // ─── Record a payment (MANAGER+) ─────────────────────────────────────────────

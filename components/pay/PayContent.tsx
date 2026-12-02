@@ -1,10 +1,11 @@
 'use client';
 
 import { LocaleLink } from '@/components/LocaleLink';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatPrice, useCatalog } from '@/components/CatalogContext';
 import { useLanguage } from '@/components/LanguageContext';
 import { useDocumentTitle } from '@/components/useDocumentTitle';
+import { reportConfirmedPayment, stepParams, trackBookingEvent } from '@/lib/analytics/booking';
 import { formatLongDate } from '@/lib/contacts';
 import { getTranslation } from '@/lib/translations';
 
@@ -61,6 +62,18 @@ export function PayContent({ token, returnResult, configured, booking }: Props) 
   const [error, setError] = useState('');
   useDocumentTitle(`${t('pay.title')} | SHYMKENT STUDIO`);
 
+  // ─── Analytics (lib/analytics/booking.ts) ───
+  // The page is the funnel's payment step; a purchase is reported only after the server has
+  // re-read the payment from the bank (sync below) — never because the page or ?result=success opened.
+  const number = booking.number;
+  const payable = useRef(!booking.cancelled && booking.total - booking.paid > 0);
+  useEffect(() => {
+    if (!payable.current) return;
+    trackBookingEvent('booking_step_viewed', { ...stepParams('payment'), booking_id: number }, { once: `pay:${number}` });
+    // Back from the bank's failure page: cancelled on the payment form, or declined.
+    if (returnResult === 'failure') trackBookingEvent('payment_cancelled', { booking_id: number, failure_reason: 'returned_without_payment' }, { once: `cancel:${number}`, scope: 'session' });
+  }, [number, returnResult]);
+
   // Back from the bank: ask the server to re-read the status from ePay (a few tries).
   useEffect(() => {
     if (view !== 'checking') return;
@@ -73,8 +86,15 @@ export function PayContent({ token, returnResult, configured, booking }: Props) 
           if (res.ok && typeof data.due === 'number') {
             setDue(data.due);
             setPaid(booking.total - data.due);
-            if (data.due <= 0) return setView('paid');
-            if (!data.pending) return setView('failed');
+            if (data.due <= 0) {
+              // Confirmed by the server: it has just checked the payment with ePay.
+              reportConfirmedPayment(number, booking.total);
+              return setView('paid');
+            }
+            if (!data.pending) {
+              trackBookingEvent('payment_failed', { booking_id: number, failure_reason: 'declined' }, { once: `failed:${number}`, scope: 'session' });
+              return setView('failed');
+            }
           }
         } catch {
           // network hiccup — try again
@@ -86,11 +106,12 @@ export function PayContent({ token, returnResult, configured, booking }: Props) 
     return () => {
       cancelled = true;
     };
-  }, [view, token, booking.total]);
+  }, [view, token, booking.total, number]);
 
   async function pay() {
     setError('');
     setView('redirecting');
+    trackBookingEvent('begin_checkout', { ...stepParams('payment'), booking_id: number, value: due, currency: 'KZT' }, { once: `checkout:${number}` });
     try {
       const res = await fetch(`/api/pay/${token}/start`, {
         method: 'POST',
@@ -104,6 +125,7 @@ export function PayContent({ token, returnResult, configured, booking }: Props) 
       if (!window.halyk) throw new Error('halyk');
       window.halyk.pay(data.paymentObject);
     } catch {
+      trackBookingEvent('payment_failed', { booking_id: number, failure_reason: 'start_error' });
       setError(t('pay.error'));
       setView('form');
     }

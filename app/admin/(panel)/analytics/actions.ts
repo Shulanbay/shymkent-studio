@@ -97,7 +97,7 @@ export async function sendTestConversionsAction(): Promise<ActionState> {
     const locale = await getAdminLocale();
     const tr = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
     const conversion: ServerConversion = {
-      event: 'booking_completed',
+      event: 'booking_request_submitted',
       eventId: `test-${randomUUID()}`,
       eventTime: new Date(),
       sourceUrl: `${getSiteUrl()}/book`,
@@ -123,7 +123,7 @@ export async function sendTestConversionsAction(): Promise<ActionState> {
       try {
         const request =
           platform === 'ga4'
-            ? ga4Request({ ...conversion, event: 'booking_confirmed' }, config.ga4!, true)
+            ? ga4Request({ ...conversion, event: 'purchase' }, config.ga4!, true)
             : platform === 'pinterest'
               ? pinterestRequest(conversion, config.pinterest!, true)
               : buildConversionRequest(platform, conversion, config);

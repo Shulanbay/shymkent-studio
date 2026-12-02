@@ -3,6 +3,7 @@ import { POST as collect } from '@/app/api/analytics/collect/route';
 import { POST as createBooking } from '@/app/api/bookings/route';
 import { POST as createTour } from '@/app/api/tours/route';
 import { changeBookingStatus } from '@/lib/admin/bookings';
+import { recordPayment, reversePayment } from '@/lib/admin/payments';
 import { resolvePeriod } from '@/lib/admin/metrics';
 import { inviteStaffUser } from '@/lib/admin/users';
 import { logAnalyticsView } from '@/lib/analytics/server/access-log';
@@ -111,30 +112,51 @@ describe('attribution and server-side conversions of public requests', () => {
     expect(await db.integrationJob.count({ where: { type: 'marketing.conversion' } })).toBe(2);
   });
 
-  it('confirmation in the CRM sends Purchase once; a cancelled booking is skipped', async () => {
+  it('purchase is sent when money arrives (not on CRM confirmation), once per booking; a refunded booking is skipped', async () => {
     await book({ attribution: attribution(true) });
     const booking = await db.booking.findFirstOrThrow();
     const admin = await makeStaff('ADMIN');
     await changeBookingStatus(db, admin, { bookingId: booking.id, status: 'CONFIRMED' });
-    const confirmed = await db.integrationJob.findMany({ where: { type: 'marketing.conversion', idempotencyKey: { startsWith: 'conversion:booking_confirmed' } } });
-    expect(confirmed.map((j) => (j.payload as { platform: string }).platform).sort()).toEqual(['ga4', 'meta', 'tiktok']);
+    const purchaseJobs = (entityId: string) => db.integrationJob.findMany({ where: { type: 'marketing.conversion', entityId, idempotencyKey: { startsWith: 'conversion:purchase' } } });
+    // Confirmation alone is not a purchase.
+    expect(await purchaseJobs(booking.id)).toHaveLength(0);
+
+    await recordPayment(db, admin, { bookingId: booking.id, amount: 5_000, method: 'KASPI' });
+    await recordPayment(db, admin, { bookingId: booking.id, amount: 15_000, method: 'CASH' });
+    const jobs = await purchaseJobs(booking.id);
+    // One purchase per platform however many payments follow.
+    expect(jobs.map((j) => (j.payload as { platform: string }).platform).sort()).toEqual(['ga4', 'meta', 'tiktok']);
     await processOutbox(db, { transports: getRecordingTransports() });
     const sent = getRecordingTransports().conversions;
     const purchase = sent.filter((r) => r.platform === 'meta').map((r) => JSON.parse(r.body).data[0]).find((e) => e.event_name === 'Purchase');
-    expect(purchase).toMatchObject({ event_id: `confirmed-${booking.id}`, custom_data: { value: 20_000 } });
+    // Same event_id as the payment page's browser purchase (purchaseEventId).
+    expect(purchase).toMatchObject({ event_id: 'purchase-SS-00001', custom_data: { value: 20_000, order_id: 'SS-00001' } });
     const ga4 = JSON.parse(sent.find((r) => r.platform === 'ga4')!.body);
     expect(ga4).toMatchObject({ client_id: '111.222', events: [{ name: 'purchase', params: { transaction_id: 'SS-00001', value: 20_000 } }] });
     expect(sent.find((r) => r.platform === 'tiktok' && r.body.includes('CompletePayment'))).toBeTruthy();
 
-    // Second booking: confirmed, then cancelled before the queue runs → nothing is sent.
+    // Second booking: paid, then the payment is reversed before the queue runs → nothing is sent.
     await book({ time: '15:00', attribution: { ...attribution(true), eventId: 'evt-booking-0002' } });
     const second = await db.booking.findFirstOrThrow({ where: { NOT: { id: booking.id } } });
-    await changeBookingStatus(db, admin, { bookingId: second.id, status: 'CONFIRMED' });
-    await db.booking.update({ where: { id: second.id }, data: { status: 'CANCELLED' } });
+    const { payment } = await recordPayment(db, admin, { bookingId: second.id, amount: 5_000, method: 'KASPI' });
+    await reversePayment(db, admin, { paymentId: payment.id, reason: 'ошибочная запись' });
     getRecordingTransports().reset();
     await processOutbox(db, { transports: getRecordingTransports() });
-    const skipped = await db.integrationJob.findMany({ where: { entityId: second.id, idempotencyKey: { startsWith: 'conversion:booking_confirmed' } } });
-    expect(skipped.every((j) => j.status === 'COMPLETED' && j.providerRef === 'skipped: not_confirmed')).toBe(true);
+    const skipped = await purchaseJobs(second.id);
+    expect(skipped.length).toBeGreaterThan(0);
+    expect(skipped.every((j) => j.status === 'COMPLETED' && j.providerRef === 'skipped: not_paid')).toBe(true);
+  });
+
+  it('jobs queued under the old event names are still delivered', async () => {
+    await book({ attribution: attribution(true) });
+    const booking = await db.booking.findFirstOrThrow();
+    await db.integrationJob.deleteMany({ where: { type: 'marketing.conversion' } });
+    await db.integrationJob.create({
+      data: { type: 'marketing.conversion', entityType: 'Booking', entityId: booking.id, idempotencyKey: `conversion:booking_completed:${booking.id}:meta`, payload: { entityId: booking.id, event: 'booking_completed', platform: 'meta' } },
+    });
+    await processOutbox(db, { transports: getRecordingTransports() });
+    const meta = getRecordingTransports().conversions.find((r) => r.platform === 'meta');
+    expect(JSON.parse(meta!.body).data[0]).toMatchObject({ event_name: 'Schedule', event_id: 'evt-booking-0001' });
   });
 
   it('tour request → Lead on Meta (same event id as the browser)', async () => {
@@ -194,7 +216,7 @@ describe('KPI dashboard numbers', () => {
       await db.analyticsEvent.createMany({ data: events.map((name) => ({ sessionId: id, name, path: '/', params: name === 'view_package' ? { package_id: 'starter' } : {} })) });
     };
     await mk('s-1', 'meta', 'paid', 'nov_podcast', true, ['page_view', 'view_package', 'begin_booking', 'booking_completed']);
-    await mk('s-2', 'meta', 'paid', 'nov_podcast', true, ['page_view', 'view_package', 'begin_booking']);
+    await mk('s-2', 'meta', 'paid', 'nov_podcast', true, ['page_view', 'view_package', 'booking_started']);
     await mk('s-3', 'google', 'organic_search', null, false, ['page_view']);
     await mk('s-4', 'direct', 'direct', null, true, ['page_view', 'generate_lead']);
 

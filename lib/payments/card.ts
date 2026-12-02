@@ -4,6 +4,7 @@ import type { Payment, PrismaClient } from '@prisma/client';
 import { logActivity } from '@/lib/activity';
 import { RuleError } from '@/lib/admin/errors';
 import { lockBooking, recomputeBookingPayment } from '@/lib/admin/payments';
+import { enqueuePurchase } from '@/lib/analytics/server/attribution-store';
 import type { SessionUser } from '@/lib/auth/service';
 import { safeEqual } from '@/lib/auth/tokens';
 import { getAuthSecret, getSiteUrl } from '@/lib/env';
@@ -187,6 +188,8 @@ export async function applyCardOutcome(db: PrismaClient, paymentId: string, outc
     // e.g. a card payment arrived after staff had already recorded a Kaspi payment.
     if (overpaid) log.error('card.overpaid', { paymentId: payment.id, overpaid });
     const jobIds = await enqueueJobs(tx, bookingChangedJobs(payment.bookingId, `payment:${payment.id}`, await getEffectiveIntegrationConfig(tx)));
+    // Confirmed card payment → server-side "purchase" (same event_id as the payment page's browser event).
+    jobIds.push(...(await enqueuePurchase(tx, payment.bookingId)));
     return { changed: true, jobIds };
   });
 }

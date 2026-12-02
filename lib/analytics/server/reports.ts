@@ -51,7 +51,8 @@ export function sessionWhere(p: Period, f: AnalyticsFilters): Prisma.Sql {
   const item = itemParts(f);
   if (item) {
     const key = item.kind === 'pkg' ? 'package_id' : 'service_id';
-    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM "AnalyticsEvent" ie WHERE ie."sessionId" = s."id" AND ie."params"->>${key} = ${item.slug})`);
+    const alt = item.kind === 'pkg' ? 'package_id' : 'room_id';
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM "AnalyticsEvent" ie WHERE ie."sessionId" = s."id" AND (ie."params"->>${key} = ${item.slug} OR ie."params"->>${alt} = ${item.slug}))`);
   }
   return Prisma.join(parts, ' AND ');
 }
@@ -129,8 +130,9 @@ export async function computeKpis(db: PrismaClient, p: Period, f: AnalyticsFilte
     WITH ev AS (
       SELECT s."id",
         BOOL_OR(e."name" IN ('view_service','view_package','select_service','select_package')) AS viewed,
-        BOOL_OR(e."name" = 'begin_booking') AS begun,
-        BOOL_OR(e."name" = 'booking_completed') AS completed,
+        -- begin_booking / booking_completed: names used before 2026-12 (a paid booking was requested too).
+        BOOL_OR(e."name" IN ('booking_started','begin_booking')) AS begun,
+        BOOL_OR(e."name" IN ('booking_request_submitted','booking_completed')) AS completed,
         BOOL_OR(e."name" = 'generate_lead') AS lead
       FROM "AnalyticsSession" s JOIN "AnalyticsEvent" e ON e."sessionId" = s."id"
       WHERE ${sw} GROUP BY s."id")
@@ -265,7 +267,7 @@ export async function campaignTable(db: PrismaClient, p: Period, f: AnalyticsFil
   const sw = sessionWhere(p, f);
   const sessions = await db.$queryRaw<{ platform: string; campaign: string | null; sessions: bigint; begun: bigint }[]>`
     SELECT s."platform", s."campaign", COUNT(*) AS sessions,
-      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "AnalyticsEvent" e WHERE e."sessionId" = s."id" AND e."name" IN ('begin_booking','booking_completed'))) AS begun
+      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "AnalyticsEvent" e WHERE e."sessionId" = s."id" AND e."name" IN ('booking_started','begin_booking','booking_request_submitted','booking_completed'))) AS begun
     FROM "AnalyticsSession" s WHERE ${sw} AND s."channel" = 'paid' GROUP BY 1, 2`;
   const bookings = await db.$queryRaw<{ platform: string; campaign: string | null; leads: bigint; confirmed: bigint; value: bigint | null }[]>`
     SELECT a."platform", a."campaign", COUNT(*) AS leads,
@@ -360,7 +362,7 @@ export interface LandingRow {
 export async function landingTable(db: PrismaClient, p: Period, f: AnalyticsFilters): Promise<LandingRow[]> {
   const rows = await db.$queryRaw<{ path: string; sessions: bigint; converted: bigint }[]>`
     SELECT s."landingPath" AS path, COUNT(*) AS sessions,
-      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "AnalyticsEvent" e WHERE e."sessionId" = s."id" AND e."name" IN ('booking_completed','generate_lead'))) AS converted
+      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "AnalyticsEvent" e WHERE e."sessionId" = s."id" AND e."name" IN ('booking_request_submitted','booking_completed','generate_lead'))) AS converted
     FROM "AnalyticsSession" s WHERE ${sessionWhere(p, f)} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`;
   return rows.map((r) => ({ path: r.path, sessions: n(r.sessions), converted: n(r.converted), conversionRate: ratio(n(r.converted), n(r.sessions)) }));
 }

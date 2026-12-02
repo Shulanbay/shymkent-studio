@@ -84,8 +84,9 @@ function loadGtagJs(id: string) {
 }
 
 const valueParams = (p: EventParams) => (p.value !== undefined ? { value: p.value, currency: p.currency ?? 'KZT' } : {});
-const contentName = (p: EventParams) => p.service_name ?? p.package_name;
-const contentId = (p: EventParams) => p.service_id ?? p.package_id;
+// Room (service_id on room pages, room_id in the booking funnel) first, then the tariff.
+const contentName = (p: EventParams) => p.service_name ?? p.room_name ?? p.package_name;
+const contentId = (p: EventParams) => p.service_id ?? p.room_id ?? p.package_id;
 
 // ─── Google Tag Manager ──────────────────────────────────────────────────────
 
@@ -143,7 +144,7 @@ function googleAdsAdapter(ads: NonNullable<PublicAnalyticsConfig['googleAds']>):
       const label = key ? ads.labels[key] : undefined;
       if (!label) return;
       if (ads.enhancedConversions && e.hashedUserData) gtag('set', 'user_data', e.hashedUserData);
-      gtag('event', 'conversion', { send_to: `${ads.id}/${label}`, ...valueParams(e.params), transaction_id: e.params.booking_id ?? e.eventId });
+      gtag('event', 'conversion', { send_to: `${ads.id}/${label}`, ...valueParams(e.params), transaction_id: e.params.transaction_id ?? e.params.booking_id ?? e.eventId });
     },
     ready: () => typeof w().gtag === 'function' && gtagJsLoaded,
   };
@@ -180,7 +181,7 @@ function metaAdapter(pixelId: string): BrowserAdapter {
         ...valueParams(e.params),
         ...(contentName(e.params) ? { content_name: contentName(e.params) } : {}),
         ...(contentId(e.params) ? { content_ids: [contentId(e.params)], content_type: 'product' } : {}),
-        ...(e.params.package_id ? { content_category: 'tariff' } : e.params.service_id ? { content_category: 'room' } : {}),
+        ...(e.params.service_id || e.params.room_id ? { content_category: 'room' } : e.params.package_id ? { content_category: 'tariff' } : {}),
       };
       w().fbq?.(m.custom ? 'trackCustom' : 'track', m.event, data, { eventID: e.eventId });
     },
@@ -269,7 +270,7 @@ function redditAdapter(pixelId: string): BrowserAdapter {
         conversionId: e.eventId,
         ...(m.customEventName ? { customEventName: m.customEventName } : {}),
         ...valueParams(e.params),
-        ...(contentId(e.params) ? { products: [{ id: contentId(e.params), name: contentName(e.params), category: e.params.package_id ? 'tariff' : 'room' }] } : {}),
+        ...(contentId(e.params) ? { products: [{ id: contentId(e.params), name: contentName(e.params), category: e.params.service_id || e.params.room_id ? 'room' : 'tariff' }] } : {}),
       });
     },
     consent(state) {

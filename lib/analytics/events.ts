@@ -20,11 +20,24 @@ export const EVENT_NAMES = [
   'form_start',
   'form_submit',
   'generate_lead',
-  'begin_booking',
-  'select_booking_date',
-  'select_booking_time',
-  'booking_step_completed',
+  // Booking funnel (lib/analytics/booking.ts, docs/BOOKING_FUNNEL_ANALYTICS.md):
+  'booking_started',
+  'booking_step_viewed',
+  'booking_package_selected',
+  'booking_room_selected',
+  'booking_duration_selected',
+  'booking_date_selected',
+  'booking_time_selected',
+  'booking_step_back',
+  'customer_details_completed',
+  'booking_request_submitted',
   'booking_abandoned',
+  // Payment page (/pay/[token]); the last three only after the server confirmed the payment:
+  'begin_checkout',
+  'payment_failed',
+  'payment_cancelled',
+  'payment_success',
+  'purchase',
   'booking_completed',
   'click_phone',
   'click_email',
@@ -41,12 +54,26 @@ export const EVENT_NAMES = [
 ] as const;
 export type AnalyticsEventName = (typeof EVENT_NAMES)[number];
 
-/** Sent only by the server (outbox), when the studio confirms a booking in the CRM. */
 /** Measured for the CRM dashboard only (button CTR, reading time); not forwarded to any vendor. */
 export const INTERNAL_EVENTS: ReadonlySet<string> = new Set(['cta_impression', 'page_engagement']);
 
-export const SERVER_EVENT_NAMES = ['generate_lead', 'booking_completed', 'booking_confirmed'] as const;
+/**
+ * Server-side copies (Conversions APIs, outbox job 'marketing.conversion'):
+ * the request (same event_id as the browser event) and the purchase — the first
+ * payment the studio received for a booking (card via Halyk ePay, or Kaspi / cash recorded in the CRM).
+ */
+export const SERVER_EVENT_NAMES = ['generate_lead', 'booking_request_submitted', 'purchase'] as const;
 export type ServerEventName = (typeof SERVER_EVENT_NAMES)[number];
+/** Names used by jobs queued before the booking funnel events were renamed (2026-12). */
+export const LEGACY_SERVER_EVENTS: Readonly<Record<string, ServerEventName>> = {
+  booking_completed: 'booking_request_submitted',
+  booking_confirmed: 'purchase',
+};
+
+/** Shared by the browser purchase and its server copy, so every platform counts it once. */
+export function purchaseEventId(bookingNumber: string): string {
+  return `purchase-${bookingNumber}`;
+}
 
 export function isEventName(value: unknown): value is AnalyticsEventName {
   return typeof value === 'string' && (EVENT_NAMES as readonly string[]).includes(value);
@@ -60,17 +87,30 @@ export interface EventParams {
   /** Room (studio space) slug, e.g. "small". */
   service_id?: string;
   service_name?: string;
-  /** Tariff slug, e.g. "pro". */
+  /** Tariff slug, e.g. "pro" (the studio's "service" in the booking funnel). */
   package_id?: string;
   package_name?: string;
-  booking_step?: number;
-  booking_step_name?: string;
+  /** Room slug and name in the booking funnel, e.g. "small". */
+  room_id?: string;
+  room_name?: string;
+  studio_name?: string;
+  /** Booking funnel step: "package" | "room" | "date_time" | "customer_details" | "payment". */
+  step_name?: string;
+  step_number?: number;
+  /** booking_step_back: the step the visitor left. */
+  previous_step_number?: number;
   /** Public request number only ("SS-00012", "T-00003"). */
   booking_id?: string;
-  booking_date?: string;
-  booking_time?: string;
-  duration_minutes?: number;
+  /** Purchase: the booking number (GA4 / Google Ads de-duplicate purchases by it). */
+  transaction_id?: string;
+  /** YYYY-MM-DD / HH:MM in the studio's time zone (Asia/Almaty). */
+  selected_date?: string;
+  selected_time?: string;
+  /** Minutes. */
+  duration?: number;
   participants?: number;
+  /** payment_failed / payment_cancelled: "declined", "start_error", … — never a bank message. */
+  failure_reason?: string;
   /** Stable id of a button (data-analytics-id or derived from its place and text) — CTR per button. */
   button_id?: string;
   button_name?: string;
@@ -87,12 +127,28 @@ export interface EventParams {
   value?: number;
   currency?: 'KZT';
   traffic_source?: string;
+  /** Visit attribution (UTM tags of the touch that started the visit). */
+  source?: string;
+  medium?: string;
   campaign?: string;
+  content?: string;
+  term?: string;
+  /** Ad click ids — only with advertising consent (lib/analytics/client.ts attributionParams). */
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  ttclid?: string;
+  rdt_cid?: string;
+  twclid?: string;
+  epik?: string;
+  msclkid?: string;
+  yclid?: string;
   locale?: string;
 }
 export type EventParamKey = keyof EventParams;
 
-type Rule = 'text' | 'slug' | 'int' | 'money' | 'path';
+type Rule = 'text' | 'slug' | 'int' | 'money' | 'path' | 'token';
 
 const PARAM_RULES: Record<EventParamKey, Rule> = {
   page_path: 'path',
@@ -103,13 +159,19 @@ const PARAM_RULES: Record<EventParamKey, Rule> = {
   service_name: 'text',
   package_id: 'slug',
   package_name: 'text',
-  booking_step: 'int',
-  booking_step_name: 'slug',
+  room_id: 'slug',
+  room_name: 'text',
+  studio_name: 'text',
+  step_name: 'slug',
+  step_number: 'int',
+  previous_step_number: 'int',
   booking_id: 'slug',
-  booking_date: 'slug',
-  booking_time: 'slug',
-  duration_minutes: 'int',
+  transaction_id: 'slug',
+  selected_date: 'slug',
+  selected_time: 'slug',
+  duration: 'int',
   participants: 'int',
+  failure_reason: 'slug',
   button_id: 'slug',
   button_name: 'text',
   button_location: 'slug',
@@ -124,9 +186,26 @@ const PARAM_RULES: Record<EventParamKey, Rule> = {
   value: 'money',
   currency: 'slug',
   traffic_source: 'slug',
+  source: 'slug',
+  medium: 'slug',
   campaign: 'text',
+  content: 'text',
+  term: 'text',
+  gclid: 'token',
+  gbraid: 'token',
+  wbraid: 'token',
+  fbclid: 'token',
+  ttclid: 'token',
+  rdt_cid: 'token',
+  twclid: 'token',
+  epik: 'token',
+  msclkid: 'token',
+  yclid: 'token',
   locale: 'slug',
 };
+
+/** Click-id parameters (sent only with advertising consent). */
+export const CLICK_ID_PARAMS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'rdt_cid', 'twclid', 'epik', 'msclkid', 'yclid'] as const satisfies readonly EventParamKey[];
 
 export const PARAM_KEYS = Object.keys(PARAM_RULES) as EventParamKey[];
 
@@ -157,10 +236,12 @@ function cleanValue(key: EventParamKey, rule: Rule, raw: unknown): string | numb
     if (/^\/(pay|kk\/pay)\//.test(text)) text = text.replace(/^(\/(?:kk\/)?pay)\/.*/, '$1/[token]');
     return text.startsWith('/') ? text : undefined;
   }
-  if (key === 'booking_id') return BOOKING_ID_RE.test(text) ? text : undefined;
-  if (key === 'booking_date') return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : undefined;
-  if (key === 'booking_time') return /^\d{2}:\d{2}$/.test(text) ? text : undefined;
+  if (key === 'booking_id' || key === 'transaction_id') return BOOKING_ID_RE.test(text) ? text : undefined;
+  if (key === 'selected_date') return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : undefined;
+  if (key === 'selected_time') return /^\d{2}:\d{2}$/.test(text) ? text : undefined;
   if (key === 'currency') return text === 'KZT' ? 'KZT' : undefined;
+  // Click ids are opaque tokens: letters, digits and . _ - only (no e-mail / phone can pass).
+  if (rule === 'token') return /^[\w.-]{4,300}$/.test(text) && !/^\d{7,15}$/.test(text) ? text : undefined;
   if (looksPersonal(text)) return undefined;
   if (rule === 'slug') return text.slice(0, 64);
   return text.slice(0, 100);
@@ -206,7 +287,7 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
   x: 'X Pixel',
 };
 
-type AnyEvent = AnalyticsEventName | 'booking_confirmed';
+type AnyEvent = AnalyticsEventName;
 
 export interface MetaMapping {
   event: string;
@@ -227,10 +308,11 @@ export const META_EVENTS: Partial<Record<AnyEvent, MetaMapping>> = {
   click_instagram: { event: 'Contact' },
   click_telegram: { event: 'Contact' },
   click_map: { event: 'FindLocation' },
-  begin_booking: { event: 'InitiateCheckout' },
+  booking_started: { event: 'StartBooking', custom: true },
+  begin_checkout: { event: 'InitiateCheckout' },
   generate_lead: { event: 'Lead' },
-  booking_completed: { event: 'Schedule' },
-  booking_confirmed: { event: 'Purchase' },
+  booking_request_submitted: { event: 'Schedule' },
+  purchase: { event: 'Purchase' },
 };
 
 /** TikTok standard events (Pixel and Events API 2.0). */
@@ -244,9 +326,9 @@ export const TIKTOK_EVENTS: Partial<Record<AnyEvent, string>> = {
   click_whatsapp: 'Contact',
   click_instagram: 'Contact',
   generate_lead: 'SubmitForm',
-  begin_booking: 'InitiateCheckout',
-  booking_completed: 'PlaceAnOrder',
-  booking_confirmed: 'CompletePayment',
+  begin_checkout: 'InitiateCheckout',
+  booking_request_submitted: 'PlaceAnOrder',
+  purchase: 'CompletePayment',
 };
 
 export interface RedditMapping {
@@ -260,11 +342,11 @@ export const REDDIT_EVENTS: Partial<Record<AnyEvent, RedditMapping>> = {
   page_view: { event: 'PageVisit' },
   view_service: { event: 'ViewContent' },
   view_package: { event: 'ViewContent' },
-  begin_booking: { event: 'AddToCart' },
-  // Free studio tour = sign-up; booking request = lead; confirmed booking = purchase.
+  booking_started: { event: 'AddToCart' },
+  // Free studio tour = sign-up; booking request = lead; paid booking = purchase.
   generate_lead: { event: 'SignUp' },
-  booking_completed: { event: 'Lead' },
-  booking_confirmed: { event: 'Purchase' },
+  booking_request_submitted: { event: 'Lead' },
+  purchase: { event: 'Purchase' },
   click_whatsapp: { event: 'Custom', customEventName: 'Contact' },
   click_phone: { event: 'Custom', customEventName: 'Contact' },
 };
@@ -279,10 +361,10 @@ export const PINTEREST_EVENTS: Partial<Record<AnyEvent, string>> = {
   view_service: 'viewcategory',
   view_package: 'viewcategory',
   play_video: 'watchvideo',
-  begin_booking: 'addtocart',
+  booking_started: 'addtocart',
   generate_lead: 'lead',
-  booking_completed: 'lead',
-  booking_confirmed: 'checkout',
+  booking_request_submitted: 'lead',
+  purchase: 'checkout',
 };
 
 /** X conversion events are created in Events Manager; each has its own id (env, see ANALYTICS_SETUP.md). */
@@ -295,20 +377,21 @@ export const X_EVENTS: Partial<Record<AnyEvent, XEventKey>> = {
   click_whatsapp: 'CONTACT',
   click_phone: 'CONTACT',
   generate_lead: 'LEAD',
-  begin_booking: 'BEGIN_BOOKING',
-  booking_completed: 'BOOKING',
-  booking_confirmed: 'PURCHASE',
+  booking_started: 'BEGIN_BOOKING',
+  booking_request_submitted: 'BOOKING',
+  purchase: 'PURCHASE',
 };
 
 /** Google Ads conversion actions (labels in env). */
-export type GoogleAdsKey = 'LEAD' | 'BOOKING' | 'BEGIN' | 'CONTACT';
+export type GoogleAdsKey = 'LEAD' | 'BOOKING' | 'BEGIN' | 'CONTACT' | 'PURCHASE';
 export const GOOGLE_ADS_EVENTS: Partial<Record<AnyEvent, GoogleAdsKey>> = {
   generate_lead: 'LEAD',
-  booking_completed: 'BOOKING',
-  begin_booking: 'BEGIN',
+  booking_request_submitted: 'BOOKING',
+  booking_started: 'BEGIN',
+  purchase: 'PURCHASE',
   click_whatsapp: 'CONTACT',
   click_phone: 'CONTACT',
 };
 
 /** Events worth marking as conversions / key events in the platforms (documentation and diagnostics). */
-export const KEY_EVENTS: readonly AnyEvent[] = ['generate_lead', 'booking_completed', 'booking_confirmed', 'begin_booking', 'click_whatsapp', 'click_phone'];
+export const KEY_EVENTS: readonly AnyEvent[] = ['generate_lead', 'booking_request_submitted', 'purchase', 'booking_started', 'begin_checkout', 'click_whatsapp', 'click_phone'];

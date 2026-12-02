@@ -41,30 +41,43 @@ export const ID_PATTERNS = {
 
 const LABEL_RE = /^[\w-]{4,40}$/;
 const X_EVENT_RE = /^tw-[a-z0-9]{4,10}-[a-z0-9]{4,10}$/i;
-const GOOGLE_ADS_KEYS: GoogleAdsKey[] = ['LEAD', 'BOOKING', 'BEGIN', 'CONTACT'];
+const GOOGLE_ADS_KEYS: GoogleAdsKey[] = ['LEAD', 'BOOKING', 'BEGIN', 'CONTACT', 'PURCHASE'];
 const X_KEYS: XEventKey[] = ['VIEW_CONTENT', 'CTA', 'CONTACT', 'LEAD', 'BEGIN_BOOKING', 'BOOKING', 'PURCHASE'];
 
+/**
+ * Providers switched off without deleting their ids, e.g.
+ * NEXT_PUBLIC_ANALYTICS_DISABLED_PROVIDERS="meta,tiktok" (browser tag and its Conversions API both stop).
+ * Ids: gtm, ga4, google_ads, meta, tiktok, reddit, pinterest, x.
+ */
+export function disabledProviders(env: Env): Set<PlatformId> {
+  const all: PlatformId[] = ['gtm', 'ga4', 'google_ads', 'meta', 'tiktok', 'reddit', 'pinterest', 'x'];
+  const listed = (env.NEXT_PUBLIC_ANALYTICS_DISABLED_PROVIDERS ?? '').split(',').map((s) => s.trim().toLowerCase());
+  return new Set(all.filter((p) => listed.includes(p)));
+}
+
 export function publicAnalyticsConfig(env: Env = process.env): PublicAnalyticsConfig {
-  const adsId = val(env, 'NEXT_PUBLIC_GOOGLE_ADS_ID', ID_PATTERNS.NEXT_PUBLIC_GOOGLE_ADS_ID);
+  const off = disabledProviders(env);
+  const on = <T>(p: PlatformId, v: T | null): T | null => (off.has(p) ? null : v);
+  const adsId = on('google_ads', val(env, 'NEXT_PUBLIC_GOOGLE_ADS_ID', ID_PATTERNS.NEXT_PUBLIC_GOOGLE_ADS_ID));
   const labels: Partial<Record<GoogleAdsKey, string>> = {};
   for (const k of GOOGLE_ADS_KEYS) {
     const v = val(env, `NEXT_PUBLIC_GOOGLE_ADS_LABEL_${k}`, LABEL_RE);
     if (v) labels[k] = v;
   }
-  const xPixel = val(env, 'NEXT_PUBLIC_X_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_X_PIXEL_ID);
+  const xPixel = on('x', val(env, 'NEXT_PUBLIC_X_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_X_PIXEL_ID));
   const xEvents: Partial<Record<XEventKey, string>> = {};
   for (const k of X_KEYS) {
     const v = val(env, `NEXT_PUBLIC_X_EVENT_${k}`, X_EVENT_RE);
     if (v) xEvents[k] = v;
   }
   return {
-    gtmId: val(env, 'NEXT_PUBLIC_GTM_ID', ID_PATTERNS.NEXT_PUBLIC_GTM_ID),
-    ga4Id: val(env, 'NEXT_PUBLIC_GA4_MEASUREMENT_ID', ID_PATTERNS.NEXT_PUBLIC_GA4_MEASUREMENT_ID),
+    gtmId: on('gtm', val(env, 'NEXT_PUBLIC_GTM_ID', ID_PATTERNS.NEXT_PUBLIC_GTM_ID)),
+    ga4Id: on('ga4', val(env, 'NEXT_PUBLIC_GA4_MEASUREMENT_ID', ID_PATTERNS.NEXT_PUBLIC_GA4_MEASUREMENT_ID)),
     googleAds: adsId ? { id: adsId, labels, enhancedConversions: env.NEXT_PUBLIC_GOOGLE_ADS_ENHANCED_CONVERSIONS === 'true' } : null,
-    metaPixelId: val(env, 'NEXT_PUBLIC_META_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_META_PIXEL_ID),
-    tiktokPixelId: val(env, 'NEXT_PUBLIC_TIKTOK_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_TIKTOK_PIXEL_ID),
-    redditPixelId: val(env, 'NEXT_PUBLIC_REDDIT_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_REDDIT_PIXEL_ID),
-    pinterestTagId: val(env, 'NEXT_PUBLIC_PINTEREST_TAG_ID', ID_PATTERNS.NEXT_PUBLIC_PINTEREST_TAG_ID),
+    metaPixelId: on('meta', val(env, 'NEXT_PUBLIC_META_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_META_PIXEL_ID)),
+    tiktokPixelId: on('tiktok', val(env, 'NEXT_PUBLIC_TIKTOK_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_TIKTOK_PIXEL_ID)),
+    redditPixelId: on('reddit', val(env, 'NEXT_PUBLIC_REDDIT_PIXEL_ID', ID_PATTERNS.NEXT_PUBLIC_REDDIT_PIXEL_ID)),
+    pinterestTagId: on('pinterest', val(env, 'NEXT_PUBLIC_PINTEREST_TAG_ID', ID_PATTERNS.NEXT_PUBLIC_PINTEREST_TAG_ID)),
     x: xPixel ? { pixelId: xPixel, events: xEvents } : null,
     consentMode: env.NEXT_PUBLIC_CONSENT_MODE === 'advanced' ? 'advanced' : 'basic',
     firstParty: env.NEXT_PUBLIC_FIRST_PARTY_ANALYTICS !== 'false',
@@ -141,7 +154,7 @@ export function serverAnalyticsConfig(env: Env = process.env): ServerAnalyticsCo
         : null,
     tiktok: pub.tiktokPixelId && ttToken ? { pixelId: pub.tiktokPixelId, accessToken: ttToken, testEventCode: filled(env, 'TIKTOK_TEST_EVENT_CODE') } : null,
     reddit: pub.redditPixelId && rdToken ? { pixelId: pub.redditPixelId, accessToken: rdToken, testId: filled(env, 'REDDIT_TEST_ID') } : null,
-    pinterest: pinToken && pinAccount && /^\d{6,20}$/.test(pinAccount) ? { adAccountId: pinAccount, accessToken: pinToken } : null,
+    pinterest: !disabledProviders(env).has('pinterest') && pinToken && pinAccount && /^\d{6,20}$/.test(pinAccount) ? { adAccountId: pinAccount, accessToken: pinToken } : null,
     x:
       pub.x && xKeys.every(Boolean)
         ? {
