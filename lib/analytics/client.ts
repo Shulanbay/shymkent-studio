@@ -549,7 +549,13 @@ function injectSnippet(s: Snippet) {
   debugLog('snippet', { id: s.id, placement: s.placement, category: s.category });
 }
 
+/** The payment page never runs codes entered in the CRM: only the built-in, sanitised adapters measure it. */
+function snippetsBlockedHere(): boolean {
+  return /^\/(kk\/)?pay\//.test(location.pathname);
+}
+
 function runAllowedSnippets() {
+  if (snippetsBlockedHere()) return;
   for (const s of snippetQueue.values()) if (snippetAllowed(s)) injectSnippet(s);
 }
 

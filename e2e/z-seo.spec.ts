@@ -63,6 +63,13 @@ test('one address per page: /ru/... redirects, unknown pages are 404 in both lan
   for (const url of ['/no-such-page', '/kk/no-such-page', '/kk/rooms/unknown']) expect((await request.get(url)).status(), url).toBe(404);
   const html = await (await request.get('/kk/no-such-page')).text();
   expect(html).toContain('Бет табылмады');
+  // Probes for files the site does not have get a plain 404, never a page with 200.
+  for (const url of ['/.env', '/.env.local', '/package.json', '/wp-login.php', '/backup.sql', '/kk/config.php', '/favicon.ico']) {
+    const res = await request.get(url);
+    expect(res.status(), url).toBe(404);
+    expect(await res.text(), url).not.toMatch(/DATABASE_URL|AUTH_SECRET|<html/);
+  }
+  for (const url of ['/robots.txt', '/sitemap.xml', '/icon.svg', '/translations/ru.json']) expect((await request.get(url)).status(), url).toBe(200);
 });
 
 test('sitemap lists both languages with hreflang; robots point to it and hide private paths', async ({ request }) => {

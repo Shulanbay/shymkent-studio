@@ -96,6 +96,14 @@ function isPublicPage(pathname: string) {
   return !/\.[a-z0-9]+$/i.test(pathname);
 }
 
+/** Files the app really serves at the root; anything else with an extension (/.env, /wp-login.php, /backup.zip) is a 404. */
+const ROOT_FILES = /^\/(robots\.txt|sitemap\.xml)$/;
+
+function isUnknownFile(pathname: string) {
+  if (/^\/(api|_next|admin|images|videos|translations)(\/|$)/.test(pathname)) return false;
+  return /\.[a-z0-9]+$/i.test(pathname) && !ROOT_FILES.test(pathname);
+}
+
 function isPrivatePath(pathname: string) {
   return pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/api/admin') || pathname.startsWith('/api/auth/');
 }
@@ -103,6 +111,11 @@ function isPrivatePath(pathname: string) {
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const id = requestId(request);
+
+  // Scanners probe /.env, /config.php, /backup.sql…: answer with a plain 404 instead of rendering a page with 200.
+  if (isUnknownFile(pathname)) {
+    return withId(new NextResponse('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }), id);
+  }
 
   if (isPrivatePath(pathname)) {
     const hasSessionCookie = request.cookies.has(SESSION_COOKIE) || request.cookies.has(SECURE_SESSION_COOKIE);
@@ -183,7 +196,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Everything except build assets and static files.
-  matcher: ['/((?!_next/static|_next/image|images/|videos/|favicon.ico|icon.svg|opengraph-image).*)'],
+  matcher: ['/((?!_next/static|_next/image|images/|videos/|icon.svg|opengraph-image).*)'],
 };
 
 function withId(response: NextResponse, id: string) {
