@@ -150,3 +150,23 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://shymkent.studio/api/cr
 ## Режим dry-run
 
 `INTEGRATIONS_DRY_RUN=true` — ни одного обращения к почте и Google: задачи выполняются «вхолостую» и отмечаются как выполненные. Используется в тестах (всегда), в E2E и на демо-стендах. В production должно быть `false`: сервер выведет предупреждение, если это не так.
+
+## Film Me AI Office (read-only feed)
+
+The owner's local dashboard for all studios (Film Me AI Office) reads
+`GET /api/office/v1/snapshot` with `Authorization: Bearer $OFFICE_API_TOKEN`.
+
+- Read-only: recent clients, open leads (deals), the last paid payments and
+  upcoming bookings, plus totals (revenue for 30 days, outstanding balance).
+- No phones, emails, internal notes or payment links leave the CRM.
+- Without the header, with a wrong token, or with `OFFICE_API_TOKEN` unset
+  (or shorter than 32 characters) the endpoint answers 404.
+- Times are ISO instants (UTC); money is whole tenge.
+- Code: `lib/office-feed.ts`, `app/api/office/v1/snapshot/route.ts`,
+  test `tests/integration/office-feed.test.ts`.
+
+To turn it on in production: generate a token
+(`node -e "console.log(require('crypto').randomBytes(36).toString('base64url'))"`),
+set `OFFICE_API_TOKEN` in Vercel → Settings → Environment Variables, deploy, and
+put the same value into the office's `.env.local` as `SHYMKENT_CRM_TOKEN`
+with `SHYMKENT_CRM_URL=https://shymkent.studio`.

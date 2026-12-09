@@ -74,6 +74,9 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): EnvReport {
   else if (filled(cron) && production && isWeakSecret(cron)) errors.push('CRON_SECRET looks like a placeholder; generate a random value.');
   if (production && !filled(cron)) errors.push('CRON_SECRET is required in production (retries of emails / Calendar / Sheets run via /api/cron/outbox).');
   if (filled(cron) && cron === secret) errors.push('CRON_SECRET must differ from AUTH_SECRET.');
+  const office = env.OFFICE_API_TOKEN ?? '';
+  if (filled(office) && office.length < 32) errors.push('OFFICE_API_TOKEN must be at least 32 characters long.');
+  if (filled(office) && (office === secret || office === cron)) errors.push('OFFICE_API_TOKEN must differ from AUTH_SECRET and CRON_SECRET.');
   for (const name of ['OUTBOX_INTERVAL_SECONDS', 'OUTBOX_RETENTION_DAYS', 'SMTP_PORT', 'TRUSTED_PROXY_COUNT'] as const) {
     if (filled(env[name]) && !/^\d+$/.test(env[name]!.trim())) errors.push(`${name} must be a whole number.`);
   }
