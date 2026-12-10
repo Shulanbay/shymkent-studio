@@ -69,7 +69,7 @@ describe('CRM languages', () => {
     expect(translate('ru', 'x.onlyEn', undefined, dict)).toBe('Только русский');
     expect(translate('kk', 'x.unknown', undefined, dict)).toBe('x.unknown');
     // The client gets the fallback already applied.
-    expect(messagesFor('kk')['nav.analytics']).toBe('Аналитика');
+    expect(messagesFor('kk')['nav.analytics']).toBe('Маркетинг');
   });
 
   it('translates with values and nested keys', () => {

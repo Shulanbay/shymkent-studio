@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
+import { AnalyticsNav } from '@/components/admin/analytics/AnalyticsNav';
 import { TrackingEditor } from '@/components/admin/marketing/TrackingEditor';
 import { cardClass, inputClass, linkButtonClass, PageHeader } from '@/components/admin/ui';
 import type { MessageKey } from '@/lib/admin-i18n';
@@ -64,6 +65,8 @@ export default async function MarketingPage() {
           </div>
         }
       />
+
+      <AnalyticsNav active="/admin/marketing" />
 
       <p className="rounded-xl border border-border-light bg-white p-3 text-sm text-text-secondary">{t('mk.consentNote')}</p>
 

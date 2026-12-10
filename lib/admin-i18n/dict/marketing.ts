@@ -6,6 +6,8 @@ export const marketing = defineMessages({
   // Report tabs
   'ar.tabs': { en: 'Analytics sections', ru: 'Разделы аналитики', kk: 'Аналитика бөлімдері' },
   'ar.tab.overview': { en: 'Overview', ru: 'Обзор', kk: 'Шолу' },
+  'ar.tab.funnel': { en: 'Booking funnel', ru: 'Воронка бронирования', kk: 'Брондау воронкасы' },
+  'ar.tab.campaigns': { en: 'Campaigns', ru: 'Кампании', kk: 'Науқандар' },
   'ar.tab.buttons': { en: 'Buttons', ru: 'Кнопки', kk: 'Батырмалар' },
   'ar.tab.pages': { en: 'Pages', ru: 'Страницы', kk: 'Беттер' },
   'ar.tab.visitors': { en: 'Visitors', ru: 'Посетители', kk: 'Келушілер' },

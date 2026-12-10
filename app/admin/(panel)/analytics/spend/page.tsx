@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AnalyticsNav } from '@/components/admin/analytics/AnalyticsNav';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { cardClass, inputClass, PageHeader } from '@/components/admin/ui';
 import { AD_PLATFORMS } from '@/lib/analytics/attribution';
@@ -33,6 +34,7 @@ export default async function SpendPage() {
           </Link>
         }
       />
+      <AnalyticsNav active="/admin/analytics/spend" />
       <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{t('sp.warning')}</p>
 
       <section className={cardClass} aria-labelledby="new-spend">

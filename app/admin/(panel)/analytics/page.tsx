@@ -114,7 +114,7 @@ function Funnel({ k, t, f }: I18n & { k: Kpis }) {
   ] as const;
   const top = Math.max(1, k.sessions, k.confirmed);
   return (
-    <section className={`${cardClass} min-w-0`} aria-label={t('an.funnel')}>
+    <section id="booking-funnel" className={`${cardClass} min-w-0 scroll-mt-6`} aria-label={t('an.funnel')}>
       <h2 className="mb-1 text-lg font-bold">{t('an.funnel')}</h2>
       <p className="mb-4 text-xs text-text-secondary">{t('an.funnelHint')}</p>
       <ol className="space-y-3">
@@ -138,6 +138,44 @@ function Funnel({ k, t, f }: I18n & { k: Kpis }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+function MarketingInsights({ k, hasSpend, canManage, t, f }: I18n & { k: Kpis; hasSpend: boolean; canManage: boolean }) {
+  const insights: { tone: string; title: string; text: string; href?: string; action?: string }[] = [];
+  if (k.sessions === 0) {
+    insights.push({ tone: 'border-blue-200 bg-blue-50 text-blue-950', title: t('an.insight.noTraffic.title'), text: t('an.insight.noTraffic.text'), href: '/admin/analytics/diagnostics', action: t('an.diagnostics') });
+  } else {
+    const bookingStartRate = (k.begun / k.sessions) * 100;
+    if (k.sessions >= 20 && bookingStartRate < 5) {
+      insights.push({ tone: 'border-amber-200 bg-amber-50 text-amber-950', title: t('an.insight.lowBooking.title'), text: t('an.insight.lowBooking.text', { rate: f.percent(Math.round(bookingStartRate * 10) / 10) }), href: '/admin/analytics/buttons', action: t('ar.tab.buttons') });
+    }
+    if (k.begun >= 5 && k.completedSessions / k.begun < 0.3) {
+      insights.push({ tone: 'border-amber-200 bg-amber-50 text-amber-950', title: t('an.insight.abandon.title'), text: t('an.insight.abandon.text'), href: '#booking-funnel', action: t('ar.tab.funnel') });
+    }
+    if (k.completedSessions > 0 && k.confirmed === 0) {
+      insights.push({ tone: 'border-red-200 bg-red-50 text-red-950', title: t('an.insight.noSales.title'), text: t('an.insight.noSales.text'), href: '/admin/analytics/diagnostics', action: t('an.diagnostics') });
+    }
+  }
+  if (!hasSpend) {
+    insights.push({ tone: 'border-slate-200 bg-slate-50 text-slate-950', title: t('an.insight.noSpend.title'), text: t('an.insight.noSpend.text'), href: canManage ? '/admin/analytics/spend' : undefined, action: canManage ? t('an.spend') : undefined });
+  }
+  if (!insights.length) {
+    insights.push({ tone: 'border-green-200 bg-green-50 text-green-950', title: t('an.insight.healthy.title'), text: t('an.insight.healthy.text') });
+  }
+  return (
+    <section aria-labelledby="marketing-insights">
+      <h2 id="marketing-insights" className="mb-2 text-sm font-bold uppercase tracking-wide text-text-secondary">{t('an.insights')}</h2>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {insights.map((item) => (
+          <article key={item.title} className={`rounded-2xl border p-4 ${item.tone}`}>
+            <h3 className="font-bold">{item.title}</h3>
+            <p className="mt-1 text-sm leading-relaxed">{item.text}</p>
+            {item.href && item.action && <Link href={item.href} className="mt-3 inline-block text-sm font-semibold underline underline-offset-2">{item.action} →</Link>}
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
@@ -325,6 +363,8 @@ export default async function AnalyticsPage(props: { searchParams: Promise<Recor
 
       <p className="text-xs text-text-secondary">{t('an.dataNote', { since: since ? t('an.since', { d: f.dateTime(since) }) : t('an.noDataYet') })}</p>
 
+      <MarketingInsights k={k} hasSpend={hasSpend} canManage={canManage} {...i18n} />
+
       <section aria-label={t('an.g.traffic')}>
         <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-text-secondary">{t('an.g.traffic')}</h2>
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -393,9 +433,10 @@ export default async function AnalyticsPage(props: { searchParams: Promise<Recor
         />
       </div>
 
-      <Table
-        caption={t('an.t.campaigns')}
-        head={[
+      <div id="campaigns" className="scroll-mt-6">
+        <Table
+          caption={t('an.t.campaigns')}
+          head={[
           t('an.t.platform'),
           t('an.t.campaign'),
           t('an.t.clicks'),
@@ -410,7 +451,7 @@ export default async function AnalyticsPage(props: { searchParams: Promise<Recor
           t('an.t.revenue'),
           t('an.k.roas'),
         ]}
-        rows={campaigns.map((c) => [
+          rows={campaigns.map((c) => [
           platformName(t, c.platform),
           c.campaign ?? t('an.t.noCampaign'),
           c.clicks === null ? '—' : num(c.clicks),
@@ -424,9 +465,10 @@ export default async function AnalyticsPage(props: { searchParams: Promise<Recor
           money(c.costPerBooking),
           money(c.revenue),
           roas(c.roas),
-        ])}
-        empty={t('an.t.campaignsEmpty')}
-      />
+          ])}
+          empty={t('an.t.campaignsEmpty')}
+        />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Table
