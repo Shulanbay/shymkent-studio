@@ -31,6 +31,10 @@ export function localizePath(path: string, locale: Locale): string {
 export function splitLocale(pathname: string): { locale: Locale; path: string } {
   const m = /^\/kk(?=$|[/?#])(.*)$/.exec(pathname);
   if (m) return { locale: 'kk', path: m[1] ? (m[1].startsWith('/') ? m[1] : `/${m[1]}`) : '/' };
+  // "/ru/..." is the internal rewrite of Russian pages (usePathname returns it during server rendering).
+  // Without this the language switcher rendered href="/kk/ru" for the home page.
+  const r = /^\/ru(?=$|[/?#])(.*)$/.exec(pathname);
+  if (r) return { locale: DEFAULT_LOCALE, path: r[1] ? (r[1].startsWith('/') ? r[1] : `/${r[1]}`) : '/' };
   return { locale: DEFAULT_LOCALE, path: pathname || '/' };
 }
 

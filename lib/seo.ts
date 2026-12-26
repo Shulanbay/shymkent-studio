@@ -34,7 +34,8 @@ export function pageMetadata(path: string, locale: Locale, opts: { values?: Reco
       locale: OG_LOCALE[locale],
       alternateLocale: [OG_LOCALE[locale === 'ru' ? 'kk' : 'ru']],
       siteName: SITE_NAME,
-      ...(opts.images ? { images: opts.images } : {}),
+      // a page-level openGraph drops the app/opengraph-image.jpg file metadata, so name it explicitly
+      images: opts.images ?? [{ url: '/opengraph-image.jpg', width: 1200, height: 630, alt: SITE_NAME }],
     },
   };
 }

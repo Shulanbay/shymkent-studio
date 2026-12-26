@@ -29,6 +29,10 @@ describe('language URLs', () => {
     expect(splitLocale('/kk/rooms/small')).toEqual({ locale: 'kk', path: '/rooms/small' });
     expect(splitLocale('/kkk')).toEqual({ locale: 'ru', path: '/kkk' });
     expect(splitLocale('/pricing')).toEqual({ locale: 'ru', path: '/pricing' });
+    expect(splitLocale('/ru')).toEqual({ locale: 'ru', path: '/' });             // internal rewrite of "/"
+    expect(splitLocale('/ru/pricing')).toEqual({ locale: 'ru', path: '/pricing' });
+    expect(splitLocale('/rules')).toEqual({ locale: 'ru', path: '/rules' });
+    expect(localizePath('/ru', 'kk')).toBe('/kk');                                 // was "/kk/ru" (broken link)
     expect(['/', '/rooms', '/rooms/small', '/pricing', '/book', '/pay/clabc123def456ghi789.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'].every(isKnownPublicPath)).toBe(true);
     expect(['/rooms/unknown', '/no-such-page', '/book/x', '/pay/'].some(isKnownPublicPath)).toBe(false);
     expect(languageAlternates('/rooms')).toEqual({ 'ru-KZ': '/rooms', 'kk-KZ': '/kk/rooms', 'x-default': '/rooms' });
@@ -36,6 +40,15 @@ describe('language URLs', () => {
 });
 
 describe('page metadata', () => {
+  it('keeps the home page title and description within search-result limits', () => {
+    for (const lang of ['ru', 'kk'] as const) {
+      const m = pageMetadata('/', lang, { values: { starter: '20 000', pro: '40 000' } });
+      expect(String(m.title).length, `${lang} title`).toBeLessThanOrEqual(60);
+      expect(String(m.description).length, `${lang} description`).toBeLessThanOrEqual(160);
+      expect(m.openGraph?.images, `${lang} og image`).toBeTruthy();
+    }
+  });
+
   it('has a title and a description in both languages for every public page', () => {
     for (const path of PUBLIC_PATHS) {
       for (const lang of ['ru', 'kk'] as const) {
