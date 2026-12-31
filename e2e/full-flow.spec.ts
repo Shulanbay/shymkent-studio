@@ -92,7 +92,7 @@ test('3. staff permissions are enforced on the server', async ({ browser }) => {
   await mg.goto('/admin/users');
   await expect(mg).toHaveURL(/\/admin\/forbidden/);
   await mg.goto('/admin/bookings');
-  await expect(mg.getByRole('heading', { name: 'Заказы' })).toBeVisible();
+  await expect(mg.getByRole('heading', { name: 'Бронирования' })).toBeVisible();
   await ed.context().close();
   await mg.context().close();
 });

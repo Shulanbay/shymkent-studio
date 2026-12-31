@@ -1,0 +1,62 @@
+/* The CRM palette is isolated to /admin's root body. Public pages keep their original orange palette. */
+[data-admin-crm] {
+  --brand: #2563eb;
+  --brand-light: #60a5fa;
+  --brand-strong: #2563eb;
+  --brand-ink: #1d4ed8;
+  --on-brand: #ffffff;
+  --brand-gradient: linear-gradient(80deg, #2563eb 0%, #2563eb 100%);
+  --brand-gradient-hover: linear-gradient(80deg, #1d4ed8 0%, #1d4ed8 100%);
+  --brand-shadow: 0 1px 3px rgb(15 23 42 / 10%);
+  --brand-shadow-hover: 0 2px 6px rgb(15 23 42 / 14%);
+  --brand-tint: #eff6ff;
+  --brand-tint-hover: #dbeafe;
+  --header-height: 0px;
+  background: #f8fafc;
+  color: #0f172a;
+}
+[data-admin-crm] .bg-bg-light { background-color: #f8fafc; }
+[data-admin-crm] .text-text-primary,
+[data-admin-crm] .hover\:text-text-primary:hover { color: #0f172a; }
+[data-admin-crm] .text-text-secondary { color: #64748b; }
+[data-admin-crm] .border-border-light { border-color: #e2e8f0; }
+[data-admin-crm] .divide-border-light > :not([hidden]) ~ :not([hidden]) { border-color: #e2e8f0; }
+[data-admin-crm] .bg-brand-gradient,
+[data-admin-crm] .hover\:bg-brand-gradient:hover { background-image: var(--brand-gradient); }
+[data-admin-crm] .hover\:bg-brand-gradient-hover:hover { background-image: var(--brand-gradient-hover); }
+[data-admin-crm] .text-on-brand { color: #fff; }
+[data-admin-crm] .text-brand-ink { color: #1d4ed8; }
+[data-admin-crm] .border-brand-strong,
+[data-admin-crm] .hover\:border-brand:hover { border-color: #2563eb; }
+[data-admin-crm] .focus\:ring-brand-strong:focus,
+[data-admin-crm] .focus-visible\:ring-brand-strong:focus-visible,
+[data-admin-crm] .focus-within\:ring-brand-strong:focus-within,
+[data-admin-crm] .hover\:ring-brand-strong:hover { --tw-ring-color: #2563eb; }
+[data-admin-crm] .hover\:bg-bg-light:hover,
+[data-admin-crm] .disabled\:bg-bg-light:disabled { background-color: #f8fafc; }
+[data-admin-crm] .border-brand-strong.bg-orange-50 { background-color: #eff6ff; }
+[data-admin-crm] .bg-white.rounded-card { box-shadow: 0 1px 2px rgb(15 23 42 / 5%); }
+[data-admin-crm] main { scroll-margin-top: 0; }
+[data-admin-crm] header :focus-visible { outline-color: #2563eb; }
+[data-admin-crm] aside :focus-visible { outline-color: #93c5fd; }
+
+/* Mobile drawer: native dialog stays hidden unless open. The internal nav scrolls,
+   while the header, user controls and page beneath remain stationary. */
+[data-admin-crm] .admin-mobile-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(20rem, 90vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: #111827;
+  color: #fff;
+}
+[data-admin-crm] .admin-mobile-drawer[open] { display: flex; flex-direction: column; }
+[data-admin-crm] .admin-mobile-drawer:not([open]) { display: none; }
+[data-admin-crm] .admin-mobile-drawer::backdrop { background: rgb(15 23 42 / 56%); }
+[data-admin-crm]:has(.admin-mobile-drawer[open]) { overflow: hidden; }
+[data-admin-crm] .admin-mobile-drawer :focus-visible { outline-color: #93c5fd; }

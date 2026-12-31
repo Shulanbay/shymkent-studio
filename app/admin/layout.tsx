@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import '../globals.css';
+import './admin.css';
 import { onest } from '../fonts';
 import { publicSiteUrl } from '@/lib/seo';
 import { AdminI18nProvider } from '@/components/admin/i18n/AdminI18nProvider';
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#000000' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#111827' };
 
 // Every admin page depends on the signed-in user, so nothing here is cached.
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,7 @@ export default async function AdminRootLayout({ children }: { children: React.Re
   const locale = await getAdminLocale();
   return (
     <html lang={locale} className={onest.variable}>
-      <body className="antialiased">
+      <body className="antialiased" data-admin-crm>
         <AdminI18nProvider locale={locale} messages={messagesFor(locale)} serverIndex={serverMessageIndex()}>
           <div className="min-h-screen bg-bg-light text-text-primary">{children}</div>
         </AdminI18nProvider>

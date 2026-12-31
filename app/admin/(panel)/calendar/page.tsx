@@ -248,9 +248,9 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
             <select id="cal-status" name="status" defaultValue={statusFilter} className={inputClass}>
               <option value="active">{t('cal.vseKromeOtmenennyh')}</option>
               <option value="all">{t('cal.vseVklyuchayaOtmenennye')}</option>
-              {Object.entries(BOOKING_STATUS_LABELS).map(([k, v]) => (
+              {Object.keys(BOOKING_STATUS_LABELS).map((k) => (
                 <option key={k} value={k}>
-                  {v}
+                  {labelOf(t, 'bookingStatus', k)}
                 </option>
               ))}
             </select>

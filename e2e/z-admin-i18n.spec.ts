@@ -140,6 +140,99 @@ test('owner: every CRM page renders in all three languages without raw keys', as
   await db.user.update({ where: { email: state.ownerEmail }, data: { uiLocale: null } });
 });
 
+test('owner: shared shell, real navigation, translated filters and public isolation', async ({ page }) => {
+  await page.goto('/admin/login?method=password');
+  await page.getByLabel('Email').fill(state.ownerEmail);
+  await page.getByLabel('Пароль').fill(state.ownerPassword);
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/admin\/login/);
+  const nav = page.getByRole('navigation', { name: 'Разделы CRM' });
+  expect((await nav.getByRole('link').allTextContents()).slice(0, 6)).toEqual(['Главная', 'Бронирования', 'Клиенты', 'Услуги', 'Финансы', 'Настройки']);
+  await expect(page.locator('[data-admin-crm]')).toHaveCSS('background-color', 'rgb(248, 250, 252)');
+  await expect(page.locator('aside')).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await page.goto('/admin/bookings?status=CONFIRMED');
+  await switchTo(page, 'EN');
+  await expect(page.getByRole('heading', { name: 'Bookings' })).toBeVisible();
+  await expect(page.locator('#status option[value="CONFIRMED"]')).toHaveText('Confirmed');
+  await expect(page.locator('#status')).toHaveValue('CONFIRMED');
+  await expect(page.getByRole('navigation', { name: 'CRM sections' }).getByRole('link', { name: 'Bookings' })).toHaveAttribute('aria-current', 'page');
+  // Repeated same-route switches must refresh both the client shell and server page.
+  await switchTo(page, 'RU');
+  await expect(page).toHaveURL(/\/admin\/bookings\?status=CONFIRMED$/);
+  await expect(page.getByRole('heading', { name: 'Бронирования' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Разделы CRM' }).getByRole('link', { name: 'Бронирования' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#status option[value="CONFIRMED"]')).toHaveText('Подтверждён');
+  await switchTo(page, 'EN');
+  await expect(page.getByRole('heading', { name: 'Bookings' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'CRM sections' }).getByRole('link', { name: 'Bookings' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#status')).toHaveValue('CONFIRMED');
+  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\/catalog$/);
+  await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Services', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Finance', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Finance' })).toBeVisible();
+  await switchTo(page, 'RU');
+  await expect(page.getByRole('heading', { name: 'Финансы' })).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('[data-admin-crm]')).toHaveCount(0);
+  await expect(page.getByTestId('admin-language')).toHaveCount(0);
+});
+
+test('mobile: accessible drawer shows all permitted routes and closes on route, Escape or close button', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 600 }, extraHTTPHeaders: { 'x-forwarded-for': `10.99.2.${++visitor}` } });
+  const page = await context.newPage();
+  try {
+    await page.goto('/admin/login?method=password');
+    await page.getByLabel('Email').fill(state.ownerEmail);
+    await page.getByLabel('Пароль').fill(state.ownerPassword);
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(page).not.toHaveURL(/\/admin\/login/);
+    await page.goto('/admin/bookings?status=CONFIRMED');
+    await expect(page.getByTestId('admin-language')).toBeVisible();
+    const toggle = page.getByTestId('admin-mobile-menu');
+    const drawer = page.locator('#admin-mobile-drawer');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(drawer).not.toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(drawer).toBeVisible();
+    const nav = drawer.getByRole('navigation', { name: 'Разделы CRM' });
+    expect((await nav.getByRole('link').allTextContents()).slice(0, 6)).toEqual(['Главная', 'Бронирования', 'Клиенты', 'Услуги', 'Финансы', 'Настройки']);
+    await expect(nav.getByRole('link', { name: 'Бронирования' })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link')).toHaveCount(16);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/drawer-mobile-ru.png` });
+    const last = nav.getByRole('link', { name: 'Мой аккаунт' });
+    await last.scrollIntoViewIfNeeded();
+    expect(await page.getByTestId('admin-mobile-nav-scroll').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(drawer).not.toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
+    await switchTo(page, 'EN');
+    await expect(page).toHaveURL(/\/admin\/bookings\?status=CONFIRMED$/);
+    await toggle.click();
+    const englishNav = drawer.getByRole('navigation', { name: 'CRM sections' });
+    expect(await page.getByTestId('admin-mobile-nav-scroll').evaluate((el) => el.scrollTop)).toBe(0);
+    expect((await englishNav.getByRole('link').allTextContents()).slice(0, 6)).toEqual(['Dashboard', 'Bookings', 'Clients', 'Services', 'Finance', 'Settings']);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/drawer-mobile-en.png` });
+    await drawer.getByRole('button', { name: 'Close menu' }).click();
+    await expect(drawer).not.toBeVisible();
+    await toggle.click();
+    await englishNav.getByRole('link', { name: 'Services', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/settings\/catalog$/);
+    await expect(drawer).not.toBeVisible();
+    await toggle.click();
+    await expect(drawer.getByRole('link', { name: 'Services', exact: true })).toHaveAttribute('aria-current', 'page');
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await expect(drawer).not.toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'CRM sections' })).toBeVisible();
+    await switchTo(page, 'RU');
+  } finally {
+    await context.close();
+  }
+});
+
 test('phone and desktop: the dashboard fits in every language (long Russian and Kazakh labels)', async ({ browser }) => {
   for (const viewport of [
     { width: 390, height: 844, name: 'mobile' },
@@ -163,6 +256,11 @@ test('phone and desktop: the dashboard fits in every language (long Russian and 
       const clipped = await page.locator('[data-kpi]').evaluateAll((cards) => cards.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
       expect(clipped, `${viewport.name} ${locale}`).toBe(0);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/analytics-${viewport.name}-${locale}.png`, fullPage: true });
+      await page.goto('/admin');
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      const dashboardOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(dashboardOverflow, `dashboard ${viewport.name} ${locale}`).toBeLessThanOrEqual(1);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/dashboard-${viewport.name}-${locale}.png`, fullPage: true });
     }
     await context.close();
   }

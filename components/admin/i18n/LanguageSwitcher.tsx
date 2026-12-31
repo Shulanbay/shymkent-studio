@@ -3,19 +3,19 @@
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { setAdminLocaleAction } from '@/app/admin/locale-actions';
-import { ADMIN_LOCALES, LOCALE_NAMES, LOCALE_SHORT } from '@/lib/admin-i18n/config';
+import { LOCALE_NAMES, LOCALE_SHORT, type AdminLocale } from '@/lib/admin-i18n/config';
 import { useAdminI18n } from './AdminI18nProvider';
 
-/** RU · KK · EN. Saves the choice and re-renders the same page (same URL, filters and period). */
+/** RU · EN · KK. Saves the choice and re-renders the same page (same URL, filters and period). */
 export function LanguageSwitcher({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
   const { locale, t } = useAdminI18n();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const base = tone === 'dark' ? 'text-gray-300 hover:text-white hover:bg-gray-800' : 'text-text-secondary hover:text-text-primary hover:bg-white';
-  const active = tone === 'dark' ? 'bg-white text-black' : 'bg-white text-text-primary shadow-sm';
+  const base = tone === 'dark' ? 'text-slate-300 hover:text-white hover:bg-slate-800' : 'text-slate-600 hover:text-slate-900 hover:bg-white';
+  const active = 'bg-[#2563eb] text-white shadow-sm';
   return (
-    <div role="group" aria-label={t('lang.label')} aria-busy={pending} className="inline-flex items-center gap-1 rounded-xl p-0.5" data-testid="admin-language">
-      {ADMIN_LOCALES.map((l) => (
+    <div role="group" aria-label={t('lang.label')} aria-busy={pending} className="inline-flex items-center gap-1 rounded-lg p-0.5 border border-slate-200 bg-slate-50" data-testid="admin-language">
+      {(['ru', 'en', 'kk'] as const satisfies readonly AdminLocale[]).map((l) => (
         <button
           key={l}
           type="button"

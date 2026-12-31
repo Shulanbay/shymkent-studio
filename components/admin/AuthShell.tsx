@@ -6,10 +6,10 @@ export function AuthShell({ title, children }: { title: string; children: React.
     <div className="min-h-screen flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="flex items-center gap-3 mb-8 justify-center">
-          <div className="w-9 h-9 bg-brand-gradient rounded-lg flex items-center justify-center" aria-hidden="true">
-            <span className="text-white font-bold text-lg">◉</span>
+          <div className="w-9 h-9 bg-[#2563eb] rounded-lg flex items-center justify-center" aria-hidden="true">
+            <span className="text-white font-bold text-lg">S</span>
           </div>
-          <span className="font-bold text-sm">SHYMKENT STUDIO · CRM</span>
+          <span className="font-bold text-sm">Shymkent Studio · CRM</span>
         </div>
         <div className="bg-white rounded-card border border-border-light p-8">
           <h1 className="text-2xl font-bold mb-6">{title}</h1>

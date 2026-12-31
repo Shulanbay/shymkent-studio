@@ -13,7 +13,7 @@ import { getAdminI18n } from '@/lib/admin-i18n/server';
 
 export async function generateMetadata() {
   const { t } = await getAdminI18n();
-  return { title: t('pay.platezhi') };
+  return { title: t('nav.payments') };
 }
 
 export default async function PaymentsPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -29,7 +29,7 @@ export default async function PaymentsPage(props: { searchParams: Promise<Record
   return (
     <div className="space-y-6 max-w-7xl">
       <PageHeader
-        title={t('pay.platezhi')}
+        title={t('nav.payments')}
         description={t('pay.zhurnalOperatsiyProvedennye')}
         actions={
           <nav aria-label={t('pay.razdel')} className="flex gap-1 bg-white border border-border-light rounded-xl p-1">
@@ -58,9 +58,9 @@ export default async function PaymentsPage(props: { searchParams: Promise<Record
             <Field id="kind" label={t('pay.tip')}>
               <select id="kind" name="kind" defaultValue={f.kind ?? ''} className={inputClass}>
                 <option value="">{t('pay.vse')}</option>
-                {Object.entries(PAYMENT_KIND_LABELS).map(([k, v]) => (
+                {Object.keys(PAYMENT_KIND_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {v}
+                    {labelOf(t, 'paymentKind', k)}
                   </option>
                 ))}
               </select>

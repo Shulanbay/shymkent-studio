@@ -39,9 +39,9 @@ export default async function ToursPage(props: { searchParams: Promise<Record<st
         <Field id="status" label={t('tr.status')}>
           <select id="status" name="status" defaultValue={filters.status ?? ''} className={inputClass}>
             <option value="">{t('tr.vse')}</option>
-            {Object.entries(TOUR_STATUS_LABELS).map(([k, v]) => (
+            {Object.keys(TOUR_STATUS_LABELS).map((k) => (
               <option key={k} value={k}>
-                {v}
+                {labelOf(t, 'tourStatus', k)}
               </option>
             ))}
           </select>
