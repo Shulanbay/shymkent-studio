@@ -18,6 +18,7 @@ import { canRescheduleFree, clampRefundOverride, computeRefund } from '@/lib/pol
 import { formatBookingNumber } from '@/lib/public/schemas';
 import { getCancellationPolicy, getReminderRules, getWorkingHours } from '@/lib/settings';
 import { studioDayRange, utcToZoned } from '@/lib/time';
+import { bookingAttentionWhere } from './operations-routing';
 import { RuleError } from './errors';
 import { advanceLinkedLead } from './leads';
 import { recomputeBookingPayment } from './payments';
@@ -44,6 +45,7 @@ export const bookingFiltersSchema = z.object({
   status: z.enum(['REQUESTED', 'CONTACTED', 'PENDING_PAYMENT', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']).optional().catch(undefined),
   room: z.string().max(32).optional().catch(undefined),
   service: z.string().max(32).optional().catch(undefined),
+  attention: z.enum(['email_missing', 'owner_missing']).optional().catch(undefined),
   payment: z.enum(['UNPAID', 'PARTIALLY_PAID', 'PAID', 'REFUNDED']).optional().catch(undefined),
   from: optionalDate,
   to: optionalDate,
@@ -65,6 +67,7 @@ export function bookingSearchWhere(filters: BookingFilters): Prisma.BookingWhere
     if (digits.length >= 4) or.push({ client: { normalizedPhone: { contains: digits.replace(/^8/, '7') } } });
     and.push({ OR: or });
   }
+  if (filters.attention) and.push(bookingAttentionWhere(filters.attention));
   if (filters.status) and.push({ status: filters.status });
   if (filters.room) and.push({ room: { slug: filters.room } });
   if (filters.service) and.push({ service: { slug: filters.service } });

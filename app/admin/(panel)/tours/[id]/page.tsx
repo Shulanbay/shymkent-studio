@@ -102,6 +102,7 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
           </h2>
           <p className="font-semibold">{tour.client.name}</p>
           <p className="text-sm">{formatKzPhone(tour.client.normalizedPhone)}</p>
+          {tour.client.email ? <p className="text-sm break-all">{tour.client.email}</p> : <p className="rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 p-3 mt-2">{t('ops.missingEmailHandoff')}</p>}
           <p className="text-sm text-text-secondary">{t('bkd.language', { l: tour.locale === 'KK' ? t('trd.kazahskiy') : t('trd.russkiy') })}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             <a
@@ -110,7 +111,7 @@ export default async function TourDetailPage(props: { params: Promise<{ id: stri
               rel="noopener noreferrer"
               className={linkButtonClass}
             >
-              WhatsApp
+              {t('ops.manualWhatsApp')}
             </a>
             {canSeeClients && (
               <Link href={`/admin/clients/${tour.client.id}`} className={linkButtonClass}>

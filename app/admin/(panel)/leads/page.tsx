@@ -33,7 +33,7 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
   const f = leadFiltersSchema.parse(searchParams);
   const [{ items, total, pages }, staff] = await Promise.all([
     listLeads(prisma, f, user),
-    prisma.user.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+    prisma.user.findMany({ where: { active: true, role: { in: ['OWNER', 'ADMIN', 'MANAGER'] } }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
   ]);
   const now = Date.now();
   const viewLink = (view: string) => {
@@ -65,7 +65,15 @@ export default async function LeadsPage(props: { searchParams: Promise<Record<st
       <form method="get" role="search" className={`${cardClass} grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end`}>
         <input type="hidden" name="view" value={f.view} />
         <div className="col-span-2">
-          <Field id="q" label={t('ld.poiskImyaTelefon')}>
+          <Field id="attention" label={t('ops.attentionTitle')}>
+          <select id="attention" name="attention" defaultValue={f.attention ?? ''} className={inputClass}>
+            <option value="">{t('common.all')}</option>
+            <option value="overdue">{t('ops.leadOverdue')}</option>
+            <option value="no_deadline">{t('ops.leadDeadlineMissing')}</option>
+            <option value="owner_missing">{t('ops.leadOwnerMissing')}</option>
+          </select>
+        </Field>
+        <Field id="q" label={t('ld.poiskImyaTelefon')}>
             <input id="q" name="q" defaultValue={f.q} maxLength={100} className={inputClass} />
           </Field>
         </div>

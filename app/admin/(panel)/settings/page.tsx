@@ -1,14 +1,17 @@
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
+import { canOwnRoute } from '@/lib/admin/operations-routing';
+import { OPERATIONS_ROUTES } from '@/lib/settings-schema';
 import { hasPermission } from '@/lib/auth/permissions';
 import { requirePermission } from '@/lib/auth/session';
 import { prisma } from '@/lib/db';
 import { getGoogleConnectionStatus, isGoogleOAuthConfigured } from '@/lib/integrations/google';
 import { policyTexts } from '@/lib/policy';
-import { getCancellationPolicy, getCrmOptions, getIntegrationSwitches, getReminderRules, getStudioContacts, getWorkingHours } from '@/lib/settings';
+import { getCancellationPolicy, getCrmOptions, getOperationsRouting, getIntegrationSwitches, getReminderRules, getStudioContacts, getWorkingHours } from '@/lib/settings';
 import {
   updateCancellationPolicyAction,
   updateContactsAction,
   updateCrmOptionsAction,
+  updateOperationsRoutingAction,
   updateIntegrationSwitchesAction,
   updateRemindersAction,
   updateWorkingHoursAction,
@@ -54,7 +57,7 @@ export default async function SettingsPage(props: { searchParams: Promise<{ goog
   const canEdit = hasPermission(user.role, 'settings:manage');
   const canManageIntegrations = hasPermission(user.role, 'integrations:manage');
 
-  const [policy, hours, rooms, services, contacts, reminders, crmOptions, switches] = await Promise.all([
+  const [policy, hours, rooms, services, contacts, reminders, crmOptions, switches, routing, staff] = await Promise.all([
     getCancellationPolicy(prisma),
     getWorkingHours(prisma),
     prisma.room.findMany({ orderBy: { sortOrder: 'asc' } }),
@@ -63,6 +66,8 @@ export default async function SettingsPage(props: { searchParams: Promise<{ goog
     getReminderRules(prisma),
     getCrmOptions(prisma),
     getIntegrationSwitches(prisma),
+    getOperationsRouting(prisma),
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, role: true, active: true } }),
   ]);
   const google = canManageIntegrations ? await getGoogleConnectionStatus() : null;
   const googleMessage = searchParams.google ? GOOGLE_MESSAGES[searchParams.google] : undefined;
@@ -251,6 +256,27 @@ export default async function SettingsPage(props: { searchParams: Promise<{ goog
             <input type="checkbox" name="autoLeadFromBooking" defaultChecked={crmOptions.autoLeadFromBooking} disabled={!canEdit} /> {t('st.autoLead')}
           </label>
           {canEdit && <SubmitButton variant="secondary">{t('st.sohranit')}</SubmitButton>}
+        </ActionForm>
+      </section>
+
+      <section aria-labelledby="routing-heading" className="bg-white border border-border-light rounded-card p-5">
+        <h2 id="routing-heading" className="text-lg font-bold mb-1">{t('ops.routingTitle')}</h2>
+        <p className="text-sm text-text-secondary mb-4">{t('ops.routingNote')}</p>
+        <ActionForm action={updateOperationsRoutingAction} className="grid sm:grid-cols-2 gap-4">
+          {OPERATIONS_ROUTES.map((route) => (
+            <div key={route}>
+              <label htmlFor={route} className="block text-xs font-semibold mb-1">{t(`ops.${route}`)}</label>
+              <select id={route} name={route} defaultValue={routing[route] ?? ''} disabled={!canEdit} className={inputClass}>
+                <option value="">{t('ops.unassignedQueue')}</option>
+                {staff.filter((u) => canOwnRoute(u, route)).map((u) => <option key={u.id} value={u.id}>{u.name} · {t(`role.${u.role}`)}</option>)}
+              </select>
+            </div>
+          ))}
+          <div>
+            <label htmlFor="followupMinutes" className="block text-xs font-semibold mb-1">{t('ops.followupMinutes')}</label>
+            <input id="followupMinutes" name="followupMinutes" type="number" min={15} max={10080} defaultValue={routing.followupMinutes} disabled={!canEdit} className={inputClass} />
+          </div>
+          {canEdit && <div className="sm:col-span-2"><SubmitButton>{t('common.save')}</SubmitButton></div>}
         </ActionForm>
       </section>
 

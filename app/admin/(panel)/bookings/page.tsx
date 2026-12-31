@@ -44,7 +44,14 @@ export default async function BookingsPage(props: { searchParams: Promise<Record
 
       <form method="get" className={`${cardClass} grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end`} role="search">
         <div className="col-span-2">
-          <Field id="q" label={t('bk.poiskImyaTelefon')}>
+          <Field id="attention" label={t('ops.attentionTitle')}>
+          <select id="attention" name="attention" defaultValue={filters.attention ?? ''} className={inputClass}>
+            <option value="">{t('common.all')}</option>
+            <option value="email_missing">{t('ops.bookingEmailMissing')}</option>
+            <option value="owner_missing">{t('ops.bookingOwnerMissing')}</option>
+          </select>
+        </Field>
+        <Field id="q" label={t('bk.poiskImyaTelefon')}>
             <input id="q" name="q" defaultValue={filters.q} maxLength={100} className={inputClass} placeholder="SS-00012, +7 700…" />
           </Field>
         </div>
