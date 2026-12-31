@@ -9,6 +9,8 @@ export const common = defineMessages({
   // ─── Shell & navigation ───────────────────────────────────────────────────
   'shell.brand': { en: 'SHYMKENT CRM', ru: 'SHYMKENT CRM', kk: 'SHYMKENT CRM' },
   'shell.workspace': { en: 'Studio management', ru: 'Управление студией', kk: 'Студияны басқару' },
+  'shell.openMenu': { en: 'Open menu', ru: 'Открыть меню', kk: 'Мәзірді ашу' },
+  'shell.closeMenu': { en: 'Close menu', ru: 'Закрыть меню', kk: 'Мәзірді жабу' },
   'shell.navLabel': { en: 'CRM sections', ru: 'Разделы CRM', kk: 'CRM бөлімдері' },
   'shell.logout': { en: 'Sign out', ru: 'Выйти', kk: 'Шығу' },
   'shell.skip': { en: 'Skip to content', ru: 'К содержимому', kk: 'Мазмұнға өту' },

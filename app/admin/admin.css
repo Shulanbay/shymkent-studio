@@ -39,3 +39,24 @@
 [data-admin-crm] main { scroll-margin-top: 0; }
 [data-admin-crm] header :focus-visible { outline-color: #2563eb; }
 [data-admin-crm] aside :focus-visible { outline-color: #93c5fd; }
+
+/* Mobile drawer: native dialog stays hidden unless open. The internal nav scrolls,
+   while the header, user controls and page beneath remain stationary. */
+[data-admin-crm] .admin-mobile-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(20rem, 90vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: #111827;
+  color: #fff;
+}
+[data-admin-crm] .admin-mobile-drawer[open] { display: flex; flex-direction: column; }
+[data-admin-crm] .admin-mobile-drawer:not([open]) { display: none; }
+[data-admin-crm] .admin-mobile-drawer::backdrop { background: rgb(15 23 42 / 56%); }
+[data-admin-crm]:has(.admin-mobile-drawer[open]) { overflow: hidden; }
+[data-admin-crm] .admin-mobile-drawer :focus-visible { outline-color: #93c5fd; }
