@@ -16,6 +16,7 @@ import {
   revenue,
   roomUtilization,
 } from '@/lib/admin/metrics';
+import { bookingAttentionWhere, leadAttentionWhere, taskAttentionWhere } from '@/lib/admin/operations-routing';
 import { INACTIVE_BOOKING_STATUSES } from '@/lib/admin/production';
 import { hasPermission } from '@/lib/auth/permissions';
 import { requirePermission, requireUser } from '@/lib/auth/session';
@@ -137,6 +138,22 @@ export default async function AdminDashboardPage(props: { searchParams: Promise<
     can.bookings ? prisma.booking.count({ where: { status: 'COMPLETED', startAt: { gte: period.from, lt: period.to } } }) : skip(0),
   ]);
 
+  const queue = [
+    ...(hasPermission(user.role, 'bookings:manage') ? [
+      { key: 'ops.bookingEmailMissing' as const, href: '/admin/bookings?attention=email_missing', count: prisma.booking.count({ where: bookingAttentionWhere('email_missing', now) }) },
+      { key: 'ops.bookingOwnerMissing' as const, href: '/admin/bookings?attention=owner_missing', count: prisma.booking.count({ where: bookingAttentionWhere('owner_missing', now) }) },
+    ] : []),
+    ...(hasPermission(user.role, 'leads:manage') ? [
+      { key: 'ops.leadOverdue' as const, href: '/admin/leads?view=table&attention=overdue&sort=next_contact', count: prisma.lead.count({ where: leadAttentionWhere('overdue', now) }) },
+      { key: 'ops.leadDeadlineMissing' as const, href: '/admin/leads?view=table&attention=no_deadline', count: prisma.lead.count({ where: leadAttentionWhere('no_deadline', now) }) },
+      { key: 'ops.leadOwnerMissing' as const, href: '/admin/leads?view=table&attention=owner_missing', count: prisma.lead.count({ where: leadAttentionWhere('owner_missing', now) }) },
+    ] : []),
+    ...(hasPermission(user.role, 'production:manage') ? [
+      { key: 'ops.taskOwnerMissing' as const, href: '/admin/production?view=list&attention=owner_missing', count: prisma.productionTask.count({ where: taskAttentionWhere() }) },
+    ] : []),
+  ];
+  const queueCounts = await Promise.all(queue.map(async (item) => ({ ...item, count: await item.count })));
+
   return (
     <div className="space-y-6 max-w-7xl">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -167,6 +184,18 @@ export default async function AdminDashboardPage(props: { searchParams: Promise<
           </button>
         </form>
       </div>
+
+      {queueCounts.length > 0 && (
+        <section aria-labelledby="attention-heading" className="space-y-3">
+          <div>
+            <h2 id="attention-heading" className="text-lg font-bold">{t('ops.attentionTitle')}</h2>
+            <p className="text-sm text-text-secondary">{t('ops.attentionNote')}</p>
+          </div>
+          <dl className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+            {queueCounts.map((item) => <Kpi key={item.key} label={t(item.key)} value={item.count} href={item.href} alert={item.count > 0} />)}
+          </dl>
+        </section>
+      )}
 
       <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {can.leads && leads && prevLeads && (

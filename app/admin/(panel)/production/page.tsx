@@ -52,6 +52,12 @@ export default async function ProductionPage(props: { searchParams: Promise<Reco
 
       <form method="get" role="search" className={`${cardClass} grid grid-cols-2 md:grid-cols-5 gap-3 items-end`}>
         <input type="hidden" name="view" value={f.view} />
+        <Field id="attention" label={t('ops.attentionTitle')}>
+          <select id="attention" name="attention" defaultValue={f.attention ?? ''} className={inputClass}>
+            <option value="">{t('common.all')}</option>
+            <option value="owner_missing">{t('ops.taskOwnerMissing')}</option>
+          </select>
+        </Field>
         <Field id="assignee" label={t('pr.ispolnitel')}>
           <select id="assignee" name="assignee" defaultValue={f.assignee ?? ''} className={inputClass}>
             <option value="">{t('pr.vse')}</option>

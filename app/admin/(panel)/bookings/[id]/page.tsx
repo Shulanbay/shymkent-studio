@@ -374,7 +374,9 @@ export default async function BookingDetailPage(props: { params: Promise<{ id: s
                 {formatKzPhone(booking.client.normalizedPhone)}
               </a>
             </p>
-            {booking.client.email && <p className="text-sm break-all">{booking.client.email}</p>}
+            {booking.client.email ? <p className="text-sm break-all">{booking.client.email}</p> : (
+              <p className="rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 p-3 mt-2" role="status">{t('ops.missingEmailHandoff')}</p>
+            )}
             <p className="text-sm text-text-secondary">{t('bkd.language', { l: booking.locale === 'KK' ? t('bkd.kazahskiy') : t('bkd.russkiy') })}</p>
             <p className="text-sm text-text-secondary">
               {t('bkd.terms', { v: booking.termsAcceptedAt ? t('bkd.termsVersion', { d: fmt.dateTime(booking.termsAcceptedAt), v: booking.termsVersion ?? '—' }) : '—' })}
@@ -386,7 +388,7 @@ export default async function BookingDetailPage(props: { params: Promise<{ id: s
                 rel="noopener noreferrer"
                 className={linkButtonClass}
               >
-                WhatsApp
+                {t('ops.manualWhatsApp')}
               </a>
               {can.clients && (
                 <Link href={`/admin/clients/${booking.client.id}`} className={linkButtonClass}>

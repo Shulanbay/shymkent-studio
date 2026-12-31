@@ -89,6 +89,8 @@ async function sendBookingEmail(
     time: d.time,
     serviceName: d.serviceName,
     roomName: d.roomName,
+    durationMinutes: d.durationMinutes,
+    participants: d.participants,
     total: b.totalAmount,
     refundAmount: b.refundAmount,
     linkUrl: extra.linkUrl,
@@ -125,7 +127,10 @@ const handlers: Record<JobType, JobHandler> = {
 
   async 'booking.client_email'(db, job, t) {
     const b = await loadBooking(db, job.entityId);
-    if (!b) return;
+    // Request and confirmed are distinct communications. If a delayed initial
+    // job runs after staff confirmed/cancelled/completed the booking, the
+    // corresponding lifecycle notification takes precedence.
+    if (!b || !['REQUESTED', 'CONTACTED', 'PENDING_PAYMENT'].includes(b.status)) return;
     return sendBookingEmail(db, t, b, 'received', { withPolicy: true });
   },
 
@@ -138,7 +143,7 @@ const handlers: Record<JobType, JobHandler> = {
   async 'booking.payment_link_email'(db, job, t) {
     const b = await loadBooking(db, job.entityId);
     const url = payloadOf(job).url;
-    if (!b || b.status === 'CANCELLED' || typeof url !== 'string') return;
+    if (!b || ['CANCELLED', 'NO_SHOW'].includes(b.status) || typeof url !== 'string' || b.paymentLinkUrl !== url || b.paidAmount >= b.totalAmount) return;
     return sendBookingEmail(db, t, b, 'payment_link', { linkUrl: url });
   },
 
@@ -169,7 +174,7 @@ const handlers: Record<JobType, JobHandler> = {
 
   async 'booking.ready_email'(db, job, t) {
     const b = await loadBooking(db, job.entityId);
-    if (!b || b.status === 'CANCELLED') return;
+    if (!b || ['CANCELLED', 'NO_SHOW'].includes(b.status) || !b.materialsUrl || !/^https?:\/\//i.test(b.materialsUrl)) return;
     return sendBookingEmail(db, t, b, 'ready', { linkUrl: b.materialsUrl });
   },
 
