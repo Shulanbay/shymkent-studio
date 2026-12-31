@@ -1,3 +1,5 @@
+import { processOutbox } from '@/lib/outbox/process';
+import { RecordingTransports } from '@/lib/outbox/transports';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { changeBookingStatus, rescheduleBooking } from '@/lib/admin/bookings';
 import { RuleError } from '@/lib/admin/errors';
@@ -82,4 +84,32 @@ describe('production pipeline', () => {
     const after = await db.productionTask.findUniqueOrThrow({ where: { id: before.id } });
     expect(after.dueAt!.getTime() - before.dueAt!.getTime()).toBe(3 * 3600_000);
   });
+});
+
+it('requires final delivery URL, updates stale booking material, and emails the actual new link once', async () => {
+  const b = await publicBooking();
+  await changeBookingStatus(db, manager, { bookingId: b.id, status: 'CONFIRMED' });
+  const delivery = await db.productionTask.findFirstOrThrow({ where: { bookingId: b.id, type: 'DELIVERY' } });
+  await expect(updateTask(db, manager, { taskId: delivery.id, status: 'DONE' })).rejects.toThrow(RuleError);
+  await db.booking.update({ where: { id: b.id }, data: { materialsUrl: 'https://drive.google.com/old' } });
+  await updateTask(db, manager, { taskId: delivery.id, status: 'DONE', materialsUrl: 'https://drive.google.com/final' });
+  expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).materialsUrl).toBe('https://drive.google.com/final');
+  const t = new RecordingTransports();
+  await processOutbox(db, { transports: t, limit: 100 });
+  await processOutbox(db, { transports: t, limit: 100 });
+  const ready = t.emails.filter((e) => e.subject.includes('готов'));
+  expect(ready).toHaveLength(1);
+  expect(ready[0].text).toContain('https://drive.google.com/final');
+  expect(ready[0].text).not.toContain('/old');
+});
+
+it('does not send a ready email with a link that was removed before processing', async () => {
+  const b = await publicBooking();
+  await changeBookingStatus(db, manager, { bookingId: b.id, status: 'CONFIRMED' });
+  const delivery = await db.productionTask.findFirstOrThrow({ where: { bookingId: b.id, type: 'DELIVERY' } });
+  await updateTask(db, manager, { taskId: delivery.id, status: 'DONE', materialsUrl: 'https://drive.google.com/final' });
+  await db.booking.update({ where: { id: b.id }, data: { materialsUrl: null } });
+  const t = new RecordingTransports();
+  await processOutbox(db, { transports: t, limit: 100 });
+  expect(t.emails.filter((e) => e.subject.includes('готов'))).toHaveLength(0);
 });

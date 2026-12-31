@@ -1,3 +1,5 @@
+import { processOutbox } from '@/lib/outbox/process';
+import { RecordingTransports } from '@/lib/outbox/transports';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RuleError } from '@/lib/admin/errors';
 import { recordPayment, refundPayment, reversePayment, setPaymentLink, settlePendingPayment } from '@/lib/admin/payments';
@@ -131,4 +133,22 @@ describe('payments ledger', () => {
       expect(hasPermission(role, 'refunds:manage')).toBe(false);
     }
   });
+});
+
+it('skips superseded links and payment links after full payment', async () => {
+  const b = await publicBooking();
+  await setPaymentLink(db, manager, { bookingId: b.id, url: 'https://kaspi.kz/pay/old', notify: true });
+  await setPaymentLink(db, manager, { bookingId: b.id, url: 'https://kaspi.kz/pay/current', notify: true });
+  const t = new RecordingTransports();
+  await processOutbox(db, { transports: t, limit: 100 });
+  const notices = t.emails.filter((e) => e.subject.includes('Ссылка на оплату'));
+  expect(notices).toHaveLength(1);
+  expect(notices[0].text).toContain('https://kaspi.kz/pay/current');
+  expect(notices[0].text).not.toContain('/old');
+  await setPaymentLink(db, manager, { bookingId: b.id, url: 'https://kaspi.kz/pay/later', notify: true });
+  await recordPayment(db, manager, { bookingId: b.id, amount: b.totalAmount, method: 'KASPI', status: 'PAID' });
+  await processOutbox(db, { transports: t, limit: 100 });
+  expect(t.emails.filter((e) => e.subject.includes('Ссылка на оплату'))).toHaveLength(1);
+  const result = await setPaymentLink(db, manager, { bookingId: b.id, url: 'https://kaspi.kz/pay/paid', notify: true });
+  expect(result.emailQueued).toBe(false);
 });

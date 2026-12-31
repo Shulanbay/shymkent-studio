@@ -143,7 +143,7 @@ const handlers: Record<JobType, JobHandler> = {
   async 'booking.payment_link_email'(db, job, t) {
     const b = await loadBooking(db, job.entityId);
     const url = payloadOf(job).url;
-    if (!b || b.status === 'CANCELLED' || typeof url !== 'string') return;
+    if (!b || ['CANCELLED', 'NO_SHOW'].includes(b.status) || typeof url !== 'string' || b.paymentLinkUrl !== url || b.paidAmount >= b.totalAmount) return;
     return sendBookingEmail(db, t, b, 'payment_link', { linkUrl: url });
   },
 
@@ -174,7 +174,7 @@ const handlers: Record<JobType, JobHandler> = {
 
   async 'booking.ready_email'(db, job, t) {
     const b = await loadBooking(db, job.entityId);
-    if (!b || b.status === 'CANCELLED') return;
+    if (!b || ['CANCELLED', 'NO_SHOW'].includes(b.status) || !b.materialsUrl || !/^https?:\/\//i.test(b.materialsUrl)) return;
     return sendBookingEmail(db, t, b, 'ready', { linkUrl: b.materialsUrl });
   },
 

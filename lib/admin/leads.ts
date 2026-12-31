@@ -5,6 +5,7 @@ import { logActivity } from '@/lib/activity';
 import type { SessionUser } from '@/lib/auth/service';
 import { formatKzPhone, normalizeKzPhone } from '@/lib/phone';
 import { studioDayRange } from '@/lib/time';
+import { canOwnRoute, leadAttentionWhere, newLeadRouting } from './operations-routing';
 import { RuleError } from './errors';
 import { optionalStudioDateTime } from './zod-helpers';
 
@@ -18,9 +19,10 @@ export const LEAD_SOURCES = ['website-tour', 'website-booking', 'landing', 'inst
 
 /** One lead per tour request (unique tourRequestId) — safe to call repeatedly. */
 export async function ensureLeadForTour(tx: Tx, tour: { id: string; clientId: string }) {
+  const routing = await newLeadRouting(tx);
   return tx.lead.upsert({
     where: { tourRequestId: tour.id },
-    create: { clientId: tour.clientId, tourRequestId: tour.id, status: 'NEW', source: 'website-tour', title: 'Заявка на тур' },
+    create: { clientId: tour.clientId, tourRequestId: tour.id, status: 'NEW', source: 'website-tour', title: 'Заявка на тур', ...routing },
     update: {},
   });
 }
@@ -36,11 +38,12 @@ export async function ensureLeadForBooking(tx: Tx, booking: { id: string; client
     where: { clientId: booking.clientId, bookingId: null, status: { in: OPEN_LEAD_STATUSES } },
     orderBy: { createdAt: 'desc' },
   });
+  const routing = await newLeadRouting(tx);
   if (open) {
-    return tx.lead.update({ where: { id: open.id }, data: { bookingId: booking.id, expectedAmount: open.expectedAmount ?? booking.totalAmount } });
+    return tx.lead.update({ where: { id: open.id }, data: { bookingId: booking.id, expectedAmount: open.expectedAmount ?? booking.totalAmount, assignedToId: open.assignedToId ?? routing.assignedToId, nextContactAt: open.nextContactAt ?? routing.nextContactAt } });
   }
   return tx.lead.create({
-    data: { clientId: booking.clientId, bookingId: booking.id, status: 'NEW', source: 'website-booking', title: 'Заявка на запись', expectedAmount: booking.totalAmount },
+    data: { clientId: booking.clientId, bookingId: booking.id, status: 'NEW', source: 'website-booking', title: 'Заявка на запись', expectedAmount: booking.totalAmount, ...routing },
   });
 }
 
@@ -78,6 +81,7 @@ async function assertAssignee(tx: Tx, id: string | null | undefined) {
   if (!id) return null;
   const user = await tx.user.findUnique({ where: { id } });
   if (!user?.active) throw new RuleError('Ответственный не найден или отключён');
+  if (!canOwnRoute(user, 'leadOwner')) throw new RuleError('rule.routingOwnerInvalid');
   return user.id;
 }
 
@@ -99,6 +103,7 @@ export async function createLead(db: PrismaClient, actor: SessionUser, input: z.
       });
       clientId = client.id;
     }
+    const routing = await newLeadRouting(tx);
     const lead = await tx.lead.create({
       data: {
         clientId,
@@ -106,8 +111,8 @@ export async function createLead(db: PrismaClient, actor: SessionUser, input: z.
         source: data.source,
         title: data.title || null,
         expectedAmount: data.expectedAmount,
-        nextContactAt: data.nextContactAt,
-        assignedToId: await assertAssignee(tx, data.assignedToId || null),
+        nextContactAt: data.nextContactAt ?? routing.nextContactAt,
+        assignedToId: data.assignedToId ? await assertAssignee(tx, data.assignedToId) : routing.assignedToId,
         notes: data.notes?.trim() || null,
       },
     });
@@ -206,6 +211,7 @@ export const leadFiltersSchema = z.object({
   status: z.enum(LEAD_STATUSES).optional().catch(undefined),
   source: z.string().max(40).optional().catch(undefined),
   assignee: z.string().max(40).optional().catch(undefined),
+  attention: z.enum(['overdue', 'no_deadline', 'owner_missing']).optional().catch(undefined),
   overdue: z.enum(['1']).optional().catch(undefined),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
@@ -227,6 +233,7 @@ export function leadWhere(f: LeadFilters, me: SessionUser): Prisma.LeadWhereInpu
       ],
     });
   }
+  if (f.attention) and.push(leadAttentionWhere(f.attention));
   if (f.status) and.push({ status: f.status });
   if (f.source) and.push({ source: f.source });
   if (f.assignee === 'me') and.push({ assignedToId: me.id });

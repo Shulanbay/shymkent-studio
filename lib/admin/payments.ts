@@ -312,7 +312,7 @@ export async function setPaymentLink(
     const client = await tx.client.findUniqueOrThrow({ where: { id: booking.clientId } });
     await tx.booking.update({ where: { id: booking.id }, data: { paymentLinkUrl: url } });
     const config = await getEffectiveIntegrationConfig(tx);
-    const jobIds = input.notify ? await enqueueJobs(tx, paymentLinkJobs(booking.id, url, { config, hasClientEmail: Boolean(client.email) })) : [];
+    const jobIds = input.notify && booking.paidAmount < booking.totalAmount ? await enqueueJobs(tx, paymentLinkJobs(booking.id, url, { config, hasClientEmail: Boolean(client.email) })) : [];
     await logActivity(tx, {
       userId: actor.id,
       entityType: 'Booking',

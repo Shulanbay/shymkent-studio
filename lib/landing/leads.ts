@@ -1,6 +1,7 @@
 import 'server-only';
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { newLeadRouting } from '@/lib/admin/operations-routing';
 import { logActivity } from '@/lib/activity';
 import type { IntegrationConfig } from '@/lib/integrations/config';
 import { getEffectiveIntegrationConfig } from '@/lib/integrations/effective';
@@ -69,6 +70,7 @@ export async function createLandingLead(db: PrismaClient, input: LandingLeadInpu
           title: landing.title.slice(0, 120),
           notes: input.comment ?? null,
           idempotencyKey: input.idempotencyKey,
+          ...(await newLeadRouting(tx)),
         },
       });
       await logActivity(tx, { entityType: 'Lead', entityId: lead.id, action: 'lead.create', metadata: { source: 'landing', landing: landing.slug } });

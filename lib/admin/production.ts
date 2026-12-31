@@ -6,7 +6,8 @@ import { canWorkOnTask, hasPermission } from '@/lib/auth/permissions';
 import type { SessionUser } from '@/lib/auth/service';
 import { getEffectiveIntegrationConfig } from '@/lib/integrations/effective';
 import { bookingReadyJobs, enqueueJobs } from '@/lib/outbox/jobs';
-import { getProductionTemplates } from '@/lib/settings';
+import { canOwnRoute, resolveOperationsOwners, routeForTask, taskAttentionWhere } from './operations-routing';
+import { getOperationsRouting, getProductionTemplates } from '@/lib/settings';
 import { PRODUCTION_TYPES, type TaskTemplate } from '@/lib/settings-schema';
 import { addDays, studioDayRange, todayInStudio } from '@/lib/time';
 import { RuleError } from './errors';
@@ -51,12 +52,14 @@ export async function createTasksForBooking(tx: Tx, bookingId: string, actorId: 
   const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, include: { service: true } });
   const templates = (await getProductionTemplates(tx))[booking.service.slug] ?? [];
   if (templates.length === 0) return 0;
+  const owners = await resolveOperationsOwners(tx, await getOperationsRouting(tx));
   const { count } = await tx.productionTask.createMany({
     data: templates.map((t) => ({
       bookingId,
       templateKey: t.key,
       type: t.type,
       title: t.title,
+      assignedToId: owners[routeForTask(t.type)],
       priority: t.priority,
       dueAt: templateDueAt(t, booking),
       checklist: t.checklist.map((text) => ({ text, done: false })),
@@ -87,6 +90,7 @@ export async function shiftOpenTaskDeadlines(tx: Tx, bookingId: string, deltaMs:
 
 export const taskFiltersSchema = z.object({
   view: z.enum(['kanban', 'list']).catch('kanban'),
+  attention: z.literal('owner_missing').optional().catch(undefined),
   assignee: z.string().max(40).optional().catch(undefined),
   type: z.enum(PRODUCTION_TYPES).optional().catch(undefined),
   status: z.enum(TASK_STATUSES).optional().catch(undefined),
@@ -99,6 +103,7 @@ export const TASKS_PAGE_SIZE = 50;
 
 export function taskWhere(f: TaskFilters, me: SessionUser, now = new Date()): Prisma.ProductionTaskWhereInput {
   const and: Prisma.ProductionTaskWhereInput[] = [];
+  if (f.attention) and.push(taskAttentionWhere());
   if (f.assignee === 'me') and.push({ assignedToId: me.id });
   else if (f.assignee === 'none') and.push({ assignedToId: null });
   else if (f.assignee) and.push({ assignedToId: f.assignee });
@@ -147,10 +152,11 @@ const createSchema = z.object({
   assignedToId: z.string().max(40).optional(),
 });
 
-async function assertAssignee(tx: Tx, userId: string | null | undefined) {
+async function assertAssignee(tx: Tx, userId: string | null | undefined, type: ProductionTaskType) {
   if (!userId) return null;
   const user = await tx.user.findUnique({ where: { id: userId } });
   if (!user?.active) throw new RuleError('Исполнитель не найден или отключён');
+  if (!canOwnRoute(user, routeForTask(type))) throw new RuleError('rule.routingOwnerInvalid');
   return user.id;
 }
 
@@ -168,7 +174,7 @@ export async function createTask(db: PrismaClient, actor: SessionUser, input: z.
         title: data.title,
         dueAt: data.dueAt ?? null,
         priority: data.priority,
-        assignedToId: await assertAssignee(tx, data.assignedToId || null),
+        assignedToId: await assertAssignee(tx, data.assignedToId || null, data.type),
       },
     });
     await logActivity(tx, { userId: actor.id, entityType: 'ProductionTask', entityId: task.id, action: 'task.create', metadata: { bookingId: booking.id, type: task.type } });
@@ -224,8 +230,13 @@ export async function updateTask(db: PrismaClient, actor: SessionUser, input: z.
     if (data.priority && data.priority !== task.priority) (next.priority = data.priority), changed.push('priority');
     if (data.dueAt !== undefined && (data.dueAt?.getTime() ?? null) !== (task.dueAt?.getTime() ?? null)) (next.dueAt = data.dueAt), changed.push('dueAt');
     if (data.assignedToId !== undefined && (data.assignedToId || null) !== task.assignedToId) {
-      next.assignedTo = data.assignedToId ? { connect: { id: (await assertAssignee(tx, data.assignedToId))! } } : { disconnect: true };
+      next.assignedTo = data.assignedToId ? { connect: { id: (await assertAssignee(tx, data.assignedToId, task.type))! } } : { disconnect: true };
       changed.push('assignedToId');
+    }
+    const doneDelivery = data.status === 'DONE' && task.type === 'DELIVERY';
+    const deliveryMaterials = doneDelivery ? ((data.materialsUrl === undefined ? task.materialsUrl : data.materialsUrl) || task.booking.materialsUrl) : null;
+    if (doneDelivery && (!deliveryMaterials || !/^https?:\/\//i.test(deliveryMaterials))) {
+      throw new RuleError('rule.deliveryLinkRequired');
     }
     if (changed.length === 0) return { jobIds: [] as string[] };
 
@@ -245,13 +256,10 @@ export async function updateTask(db: PrismaClient, actor: SessionUser, input: z.
 
     // Delivery done → materials go to the booking and the client gets "your order is ready" (once).
     let jobIds: string[] = [];
-    if (data.status === 'DONE' && task.type === 'DELIVERY') {
-      const materials = (data.materialsUrl || task.materialsUrl || task.booking.materialsUrl) ?? null;
-      if (materials && !task.booking.materialsUrl) await tx.booking.update({ where: { id: task.bookingId }, data: { materialsUrl: materials } });
-      if (materials) {
-        const config = await getEffectiveIntegrationConfig(tx);
-        jobIds = await enqueueJobs(tx, bookingReadyJobs(task.bookingId, { config, hasClientEmail: Boolean(task.booking.client.email) }));
-      }
+    if (doneDelivery && deliveryMaterials) {
+      if (task.booking.materialsUrl !== deliveryMaterials) await tx.booking.update({ where: { id: task.bookingId }, data: { materialsUrl: deliveryMaterials } });
+      const config = await getEffectiveIntegrationConfig(tx);
+      jobIds = await enqueueJobs(tx, bookingReadyJobs(task.bookingId, { config, hasClientEmail: Boolean(task.booking.client.email) }));
     }
     return { jobIds };
   });

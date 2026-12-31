@@ -10,6 +10,7 @@ import { computeBookingPrice, durationOptions } from '@/lib/pricing';
 import { TERMS_VERSION, formatBookingNumber, type PublicBookingInput } from '@/lib/public/schemas';
 import { normalizeServiceSlug } from '@/lib/services';
 import { getCrmOptions, getWorkingHours } from '@/lib/settings';
+import { configuredBookingOwner } from '@/lib/admin/operations-routing';
 import { ensureLeadForBooking } from '@/lib/admin/leads';
 import { PublicRequestError, isExclusionViolation, isUniqueViolation, loadRoomBusy, upsertClientByPhone } from './shared';
 
@@ -91,6 +92,7 @@ export async function createPublicBooking(
           participants: input.participants,
           comment: input.comment ?? null,
           status: 'REQUESTED',
+          assignedToId: await configuredBookingOwner(tx),
           source: opts.source ?? 'website',
           locale,
           totalAmount: price.total,
