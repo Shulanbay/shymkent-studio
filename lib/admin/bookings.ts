@@ -84,8 +84,8 @@ export async function listBookings(db: PrismaClient, filters: BookingFilters) {
       take: BOOKINGS_PAGE_SIZE,
       include: {
         client: { select: { id: true, name: true, normalizedPhone: true } },
-        room: { select: { nameRu: true, color: true } },
-        service: { select: { nameRu: true } },
+        room: { select: { nameRu: true, nameKk: true, color: true } },
+        service: { select: { nameRu: true, nameKk: true } },
       },
     }),
     db.booking.count({ where }),

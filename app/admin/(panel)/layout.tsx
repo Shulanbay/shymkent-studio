@@ -1,70 +1,48 @@
 import { logoutAction } from '@/app/admin/actions';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { LanguageSwitcher } from '@/components/admin/i18n/LanguageSwitcher';
-import type { MessageKey } from '@/lib/admin-i18n';
+import { getAdminNav } from '@/lib/admin/navigation';
 import { getAdminI18n } from '@/lib/admin-i18n/server';
-import { hasPermission, type Permission } from '@/lib/auth/permissions';
 import { requireUser } from '@/lib/auth/session';
-
-// Sections are shown only to roles that may open them; every page re-checks the permission on the server.
-const NAV: { href: string; label: MessageKey; permission?: Permission }[] = [
-  { href: '/admin', label: 'nav.overview', permission: 'dashboard:view' },
-  { href: '/admin/leads', label: 'nav.leads', permission: 'leads:view' },
-  { href: '/admin/bookings', label: 'nav.bookings', permission: 'bookings:view' },
-  { href: '/admin/calendar', label: 'nav.calendar', permission: 'calendar:view' },
-  // The ledger (all clients' payments) is for roles that handle money; OPERATOR/EDITOR see payment status on their bookings/tasks only.
-  { href: '/admin/payments', label: 'nav.payments', permission: 'payments:manage' },
-  { href: '/admin/production', label: 'nav.production', permission: 'production:view' },
-  { href: '/admin/tours', label: 'nav.tours', permission: 'tours:view' },
-  { href: '/admin/clients', label: 'nav.clients', permission: 'clients:view' },
-  { href: '/admin/analytics', label: 'nav.analytics', permission: 'analytics:view' },
-  { href: '/admin/marketing/landings', label: 'nav.landings', permission: 'marketing:manage' },
-  { href: '/admin/marketing', label: 'nav.marketing', permission: 'marketing:manage' },
-  { href: '/admin/integrations', label: 'nav.integrations', permission: 'integrations:view' },
-  { href: '/admin/users', label: 'nav.users', permission: 'users:manage' },
-  { href: '/admin/settings', label: 'nav.settings', permission: 'settings:view' },
-  { href: '/admin/account', label: 'nav.account' },
-];
 
 export default async function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const { t } = await getAdminI18n();
-  const items = NAV.filter((item) => !item.permission || hasPermission(user.role, item.permission)).map(({ href, label }) => ({ href, label: t(label) }));
+  const items = getAdminNav(user.role).map(({ href, label, group }) => ({ href, label: t(label), group }));
 
   return (
-    <div className="md:flex min-h-screen">
-      <aside className="bg-black text-white md:w-60 md:min-h-screen md:flex md:flex-col p-4 gap-6">
-        <div className="flex items-center gap-3 mb-4 md:mb-6">
-          <div className="w-8 h-8 bg-brand-gradient rounded-lg flex items-center justify-center" aria-hidden="true">
-            <span className="text-white font-bold">◉</span>
-          </div>
-          <span className="font-bold text-sm">{t('shell.brand')}</span>
-          <div className="ml-auto md:hidden">
-            <LanguageSwitcher />
+    <div className="grid min-h-screen grid-cols-1 content-start md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
+      <a href="#admin-content" className="skip-link">{t('shell.skip')}</a>
+      <aside className="row-start-2 min-w-0 bg-[#111827] text-white px-3 py-2 md:col-start-1 md:row-start-1 md:row-span-2 md:sticky md:top-0 md:h-screen md:flex md:flex-col md:overflow-y-auto md:p-4">
+        <div className="hidden md:flex items-center gap-3 mb-6 px-2 pt-1">
+          <div className="w-9 h-9 shrink-0 bg-[#2563eb] rounded-lg grid place-items-center text-sm font-bold" aria-hidden="true">S</div>
+          <div className="min-w-0">
+            <p className="font-semibold text-sm truncate">Shymkent Studio</p>
+            <p className="text-xs text-slate-400">{t('shell.workspace')}</p>
           </div>
         </div>
         <AdminNav items={items} />
-        <div className="mt-4 md:mt-auto pt-4 border-t border-gray-800 text-sm">
+        <div className="hidden md:block md:mt-auto pt-4 border-t border-slate-700 text-sm">
           <p className="font-semibold truncate">{user.name}</p>
-          <p className="text-gray-400 text-xs mb-3">{t(`role.${user.role}`)}</p>
+          <p className="text-slate-400 text-xs mb-3 break-words">{t(`role.${user.role}`)}</p>
           <form action={logoutAction}>
-            <button
-              type="submit"
-              className="text-gray-300 hover:text-white underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong rounded"
-            >
-              {t('shell.logout')}
-            </button>
+            <button type="submit" className="text-slate-300 hover:text-white underline-offset-4 hover:underline rounded">{t('shell.logout')}</button>
           </form>
         </div>
       </aside>
-      <div className="flex-1 min-w-0">
-        <div className="hidden md:flex justify-end px-8 pt-4" data-testid="admin-topbar">
-          <div className="rounded-xl bg-bg-light">
-            <LanguageSwitcher tone="light" />
-          </div>
+      <header className="row-start-1 md:col-start-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 md:px-8 py-3 min-w-0" data-testid="admin-topbar">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold truncate">Shymkent Studio</p>
+          <p className="text-xs text-text-secondary">{t('shell.workspace')}</p>
         </div>
-        <main className="p-4 md:p-8 md:pt-4 min-w-0">{children}</main>
-      </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <LanguageSwitcher tone="light" />
+          <form action={logoutAction} className="md:hidden">
+            <button type="submit" className="rounded-lg px-2 py-2 text-sm font-medium text-text-secondary hover:text-text-primary">{t('shell.logout')}</button>
+          </form>
+        </div>
+      </header>
+      <main id="admin-content" tabIndex={-1} className="row-start-3 md:row-start-2 md:col-start-2 p-4 md:p-8 min-w-0">{children}</main>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import type { Translate } from '@/lib/admin-i18n';
 
 export async function generateMetadata() {
   const { t } = await getAdminI18n();
-  return { title: t('cat.komnatyTarifyI') };
+  return { title: t('nav.services') };
 }
 
 function Input({ name, label, value, type = 'text', disabled, ...rest }: { name: string; label: string; value?: string | number | null; type?: string; disabled?: boolean } & Record<string, unknown>) {
@@ -122,7 +122,7 @@ export default async function CatalogPage() {
         <Link href="/admin/settings" className="text-sm text-text-secondary hover:underline">
           {t('cat.nastroyki')}
         </Link>
-        <PageHeader title={t('cat.komnatyTarifyI')} description={t('cat.izmeneniyaSrazuVidny')} />
+        <PageHeader title={t('nav.services')} description={t('cat.komnatyTarifyI') + ' · ' + t('cat.izmeneniyaSrazuVidny')} />
       </div>
 
       <section aria-labelledby="rooms-h" className="space-y-4">

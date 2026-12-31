@@ -146,7 +146,7 @@ test('analyst: invited without a password, signs in by email link, sees only ana
   await page.getByRole('button', { name: 'Войти в CRM' }).click();
   await expect(page).toHaveURL(/\/admin\/analytics$/);
   await expect(page.getByRole('heading', { name: 'Маркетинговая аналитика' })).toBeVisible();
-  await expect(page.getByText('Ad cost integration not configured.')).toBeVisible();
+  await expect(page.getByText('Интеграция рекламных расходов не настроена.')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Разделы CRM' });
   await expect(nav.getByRole('link')).toHaveText(['Аналитика', 'Мой аккаунт']);
   for (const path of ['/admin/bookings', '/admin/clients', '/admin/settings', '/admin/users', '/admin/payments', '/admin/analytics/spend']) {
@@ -176,5 +176,5 @@ test('owner: dashboard shows the real requests of the period with filters', asyn
   await expect(page.getByRole('link', { name: 'Рекламные расходы' }).first()).toBeVisible();
   await page.goto('/admin/analytics/diagnostics');
   await expect(page.getByText('Журнал доступа')).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'Integration not configured' }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Интеграция не настроена' }).first()).toBeVisible();
 });

@@ -140,6 +140,35 @@ test('owner: every CRM page renders in all three languages without raw keys', as
   await db.user.update({ where: { email: state.ownerEmail }, data: { uiLocale: null } });
 });
 
+test('owner: shared shell, real navigation, translated filters and public isolation', async ({ page }) => {
+  await page.goto('/admin/login?method=password');
+  await page.getByLabel('Email').fill(state.ownerEmail);
+  await page.getByLabel('Пароль').fill(state.ownerPassword);
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/admin\/login/);
+  const nav = page.getByRole('navigation', { name: 'Разделы CRM' });
+  expect((await nav.getByRole('link').allTextContents()).slice(0, 6)).toEqual(['Главная', 'Бронирования', 'Клиенты', 'Услуги', 'Финансы', 'Настройки']);
+  await expect(page.locator('[data-admin-crm]')).toHaveCSS('background-color', 'rgb(248, 250, 252)');
+  await expect(page.locator('aside')).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await page.goto('/admin/bookings?status=CONFIRMED');
+  await switchTo(page, 'EN');
+  await expect(page.getByRole('heading', { name: 'Bookings' })).toBeVisible();
+  await expect(page.locator('#status option[value="CONFIRMED"]')).toHaveText('Confirmed');
+  await expect(page.locator('#status')).toHaveValue('CONFIRMED');
+  await expect(page.getByRole('navigation', { name: 'CRM sections' }).getByRole('link', { name: 'Bookings' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\/catalog$/);
+  await expect(page.getByRole('heading', { name: 'Services' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Services', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Finance', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Finance' })).toBeVisible();
+  await switchTo(page, 'RU');
+  await expect(page.getByRole('heading', { name: 'Финансы' })).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('[data-admin-crm]')).toHaveCount(0);
+  await expect(page.getByTestId('admin-language')).toHaveCount(0);
+});
+
 test('phone and desktop: the dashboard fits in every language (long Russian and Kazakh labels)', async ({ browser }) => {
   for (const viewport of [
     { width: 390, height: 844, name: 'mobile' },
@@ -163,6 +192,11 @@ test('phone and desktop: the dashboard fits in every language (long Russian and 
       const clipped = await page.locator('[data-kpi]').evaluateAll((cards) => cards.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
       expect(clipped, `${viewport.name} ${locale}`).toBe(0);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/analytics-${viewport.name}-${locale}.png`, fullPage: true });
+      await page.goto('/admin');
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      const dashboardOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(dashboardOverflow, `dashboard ${viewport.name} ${locale}`).toBeLessThanOrEqual(1);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/dashboard-${viewport.name}-${locale}.png`, fullPage: true });
     }
     await context.close();
   }

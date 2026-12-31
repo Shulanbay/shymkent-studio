@@ -18,6 +18,7 @@ import {
 import { ADMIN_LOCALES, DEFAULT_ADMIN_LOCALE, FALLBACK_ADMIN_LOCALE, INTL_LOCALE, isAdminLocale } from '@/lib/admin-i18n/config';
 import type { Entry } from '@/lib/admin-i18n/define';
 import { labelOf } from '@/lib/admin-i18n/labels';
+import { getAdminNav } from '@/lib/admin/navigation';
 import { ZodError, z } from 'zod';
 
 const entries = Object.entries(DICTIONARY as Record<string, Entry>);
@@ -79,6 +80,25 @@ describe('CRM languages', () => {
     expect(createT('kk')('nav.users')).toBe('Қызметкерлер');
     expect(labelOf(createT('kk'), 'bookingStatus', 'CONFIRMED')).toBe('Расталды');
     expect(labelOf(createT('en'), 'leadSource', 'my-custom-source')).toBe('my-custom-source');
+  });
+});
+
+describe('unified CRM navigation', () => {
+  it('uses the common six real destinations and localized labels', () => {
+    const primary = getAdminNav('OWNER').filter((item) => item.group === 'primary');
+    expect(primary.map((item) => item.href)).toEqual(['/admin', '/admin/bookings', '/admin/clients', '/admin/settings/catalog', '/admin/payments', '/admin/settings']);
+    expect(primary.map((item) => createT('en')(item.label))).toEqual(['Dashboard', 'Bookings', 'Clients', 'Services', 'Finance', 'Settings']);
+    expect(primary.map((item) => createT('ru')(item.label))).toEqual(['Главная', 'Бронирования', 'Клиенты', 'Услуги', 'Финансы', 'Настройки']);
+  });
+  it('preserves narrow staff permissions', () => {
+    expect(getAdminNav('ANALYST').map((item) => item.href)).toEqual(['/admin/analytics', '/admin/account']);
+    expect(getAdminNav('MARKETER').map((item) => item.href)).toEqual(['/admin/analytics', '/admin/marketing/landings', '/admin/marketing', '/admin/account']);
+    expect(getAdminNav('OPERATOR').map((item) => item.href)).not.toContain('/admin/payments');
+    expect(getAdminNav('MANAGER').map((item) => item.href)).not.toContain('/admin/settings/catalog');
+  });
+  it('does not expose Russian-only status options in English', () => {
+    expect(labelOf(createT('en'), 'bookingStatus', 'CONFIRMED')).toBe('Confirmed');
+    expect(labelOf(createT('en'), 'paymentStatus', 'PAID')).toBe('Paid');
   });
 });
 

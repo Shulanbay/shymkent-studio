@@ -28,13 +28,14 @@ const SORT_LABELS: Record<keyof typeof BOOKING_SORTS, MessageKey> = {
 export default async function BookingsPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
   const searchParams = await props.searchParams;
   const user = await requirePermission('bookings:view');
-  const { t, f: fmt } = await getAdminI18n();
+  const { t, f: fmt, locale } = await getAdminI18n();
+  const nameOf = (item: { nameRu: string; nameKk: string }) => locale === 'kk' ? item.nameKk : item.nameRu;
   const canManage = hasPermission(user.role, 'bookings:manage');
   const filters = bookingFiltersSchema.parse(searchParams);
   const [{ items, total, pages }, rooms, services] = await Promise.all([
     listBookings(prisma, filters),
-    prisma.room.findMany({ orderBy: { sortOrder: 'asc' }, select: { slug: true, nameRu: true } }),
-    prisma.service.findMany({ orderBy: { sortOrder: 'asc' }, select: { slug: true, nameRu: true } }),
+    prisma.room.findMany({ orderBy: { sortOrder: 'asc' }, select: { slug: true, nameRu: true, nameKk: true } }),
+    prisma.service.findMany({ orderBy: { sortOrder: 'asc' }, select: { slug: true, nameRu: true, nameKk: true } }),
   ]);
 
   return (
@@ -50,9 +51,9 @@ export default async function BookingsPage(props: { searchParams: Promise<Record
         <Field id="status" label={t('bk.status')}>
           <select id="status" name="status" defaultValue={filters.status ?? ''} className={inputClass}>
             <option value="">{t('bk.vse')}</option>
-            {Object.entries(BOOKING_STATUS_LABELS).map(([k, v]) => (
+            {Object.keys(BOOKING_STATUS_LABELS).map((k) => (
               <option key={k} value={k}>
-                {v}
+                {labelOf(t, 'bookingStatus', k)}
               </option>
             ))}
           </select>
@@ -62,7 +63,7 @@ export default async function BookingsPage(props: { searchParams: Promise<Record
             <option value="">{t('bk.vse')}</option>
             {rooms.map((r) => (
               <option key={r.slug} value={r.slug}>
-                {r.nameRu}
+                {nameOf(r)}
               </option>
             ))}
           </select>
@@ -72,7 +73,7 @@ export default async function BookingsPage(props: { searchParams: Promise<Record
             <option value="">{t('bk.vse')}</option>
             {services.map((s) => (
               <option key={s.slug} value={s.slug}>
-                {s.nameRu}
+                {nameOf(s)}
               </option>
             ))}
           </select>
@@ -80,9 +81,9 @@ export default async function BookingsPage(props: { searchParams: Promise<Record
         <Field id="payment" label={t('bk.oplata')}>
           <select id="payment" name="payment" defaultValue={filters.payment ?? ''} className={inputClass}>
             <option value="">{t('bk.vse')}</option>
-            {Object.entries(PAYMENT_STATUS_LABELS).map(([k, v]) => (
+            {Object.keys(PAYMENT_STATUS_LABELS).map((k) => (
               <option key={k} value={k}>
-                {v}
+                {labelOf(t, 'paymentStatus', k)}
               </option>
             ))}
           </select>
@@ -153,10 +154,10 @@ export default async function BookingsPage(props: { searchParams: Promise<Record
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: b.room.color }} aria-hidden="true" />
-                      {b.room.nameRu}
+                      {nameOf(b.room)}
                     </span>
                     <br />
-                    <span className="text-text-secondary">{b.service.nameRu}</span>
+                    <span className="text-text-secondary">{nameOf(b.service)}</span>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     {fmt.money(b.totalAmount)}
