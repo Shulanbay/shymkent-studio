@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bookingAdminEmail, bookingClientEmail, tourAdminEmail } from '@/lib/notifications/templates';
+import { bookingAdminEmail, bookingClientEmail, clientEmail, tourAdminEmail } from '@/lib/notifications/templates';
 import { DEFAULT_CANCELLATION_POLICY, policyTexts } from '@/lib/policy';
+import { DEFAULT_STUDIO_CONTACTS } from '@/lib/settings-schema';
 import { sanitizeError, sanitizeText } from '@/lib/sanitize';
 
 const data = {
@@ -42,6 +43,40 @@ describe('email templates', () => {
     expect(kk.subject).toContain('қабылданды');
     expect(kk.html).toContain('48');
     expect(kk.html).not.toContain('<script>');
+  });
+
+  it('welcome uses the current studio settings and actual participant count, not guessed contacts or assets', () => {
+    const contacts = {
+      ...DEFAULT_STUDIO_CONTACTS,
+      phone: '+7 700 111 22 33',
+      whatsapp: '77009998877',
+      email: 'studio@example.test',
+      city: 'Шымкент',
+      address: 'Проверенный адрес',
+      addressKk: 'Тексерілген мекенжай',
+      mapUrl: 'https://maps.example.test/?x=1&y=2',
+    };
+    const ru = bookingClientEmail(data, 'ru', policyTexts(DEFAULT_CANCELLATION_POLICY, 'ru'), contacts);
+    expect(ru.text).toContain('Это ещё не подтверждение');
+    expect(ru.text).toContain('Время (Шымкент, UTC+5): 12:00–13:00');
+    expect(ru.text).toContain('Длительность: 60 мин');
+    expect(ru.text).toContain('Участников: 2');
+    expect(ru.text).toContain('studio@example.test');
+    expect(ru.text).toContain('+7 700 111 22 33');
+    expect(ru.text).toContain('WhatsApp +77009998877');
+    expect(ru.text).toContain('Проверенный адрес');
+    expect(ru.html).toContain('href="https://maps.example.test/?x=1&amp;y=2"');
+    expect(ru.text).not.toMatch(/\.pdf|скидк/i);
+    const kk = bookingClientEmail(data, 'kk', policyTexts(DEFAULT_CANCELLATION_POLICY, 'kk'), contacts);
+    expect(kk.text).toContain('Тексерілген мекенжай');
+    expect(kk.text).toContain('Қатысушылар: 2');
+    expect(kk.text).toContain('Картаны ашу');
+    const confirmed = clientEmail('confirmed', 'ru', { ...data, contacts });
+    expect(confirmed.text).toContain('Время закреплено за вами');
+    expect(confirmed.text).not.toContain('Это ещё не подтверждение');
+    const noMap = clientEmail('received', 'ru', { ...data, contacts: { ...contacts, mapUrl: 'javascript:alert(1)' } });
+    expect(noMap.html).not.toContain('javascript:');
+    expect(noMap.text).not.toContain('Открыть карту');
   });
 
   it('tour notification escapes input', () => {
