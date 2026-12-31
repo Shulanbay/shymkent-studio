@@ -285,9 +285,15 @@ const LABELS: Record<Lang, Record<string, string>> = {
     room: 'Комната',
     date: 'Дата',
     time: 'Время (Шымкент, UTC+5)',
+    duration: 'Длительность',
+    participants: 'Участников',
+    minutes: 'мин',
     total: 'Стоимость',
     refund: 'Сумма возврата',
     address: 'Адрес',
+    map: 'Открыть карту',
+    phone: 'Телефон',
+    email: 'Email',
     policy: 'Условия отмены и переноса',
     questions: 'Вопросы',
     hello: 'Здравствуйте',
@@ -298,9 +304,15 @@ const LABELS: Record<Lang, Record<string, string>> = {
     room: 'Бөлме',
     date: 'Күні',
     time: 'Уақыты (Шымкент, UTC+5)',
+    duration: 'Ұзақтығы',
+    participants: 'Қатысушылар',
+    minutes: 'мин',
     total: 'Құны',
     refund: 'Қайтарылатын сома',
     address: 'Мекенжай',
+    map: 'Картаны ашу',
+    phone: 'Телефон',
+    email: 'Email',
     policy: 'Бас тарту және ауыстыру шарттары',
     questions: 'Сұрақтар',
     hello: 'Сәлеметсіз бе',
@@ -314,6 +326,8 @@ export interface ClientEmailInput {
   time: string;
   serviceName?: string;
   roomName?: string;
+  durationMinutes?: number;
+  participants?: number;
   total?: number;
   refundAmount?: number | null;
   /** Payment link / materials link (http(s) only). */
@@ -327,24 +341,30 @@ export function clientEmail(kind: ClientEmailKind, lang: Lang, d: ClientEmailInp
   const L = LABELS[lang];
   const contacts = d.contacts ?? DEFAULT_STUDIO_CONTACTS;
   const link = safeUrl(d.linkUrl);
+  // Only a saved, validated studio map URL. Never infer an address or invent an attachment.
+  const visiting = ['received', 'confirmed', 'rescheduled', 'reminder_24h', 'reminder_2h', 'tour_confirmed', 'tour_rescheduled', 'tour_reminder'].includes(kind);
+  const mapUrl = visiting && /^https:\/\//i.test(contacts.mapUrl) ? safeUrl(contacts.mapUrl) : null;
   const items: Rows = [
     [L.number, d.number],
     [L.service, d.serviceName],
     [L.room, d.roomName],
     [L.date, d.date],
     [L.time, d.time],
+    [L.duration, d.durationMinutes !== undefined ? `${d.durationMinutes} ${L.minutes}` : null],
+    [L.participants, d.participants],
     [L.total, d.total !== undefined && kind !== 'cancelled' ? money(d.total) : null],
     [L.refund, kind === 'cancelled' && d.refundAmount ? money(d.refundAmount) : null],
     [L.address, addressFor(contacts, lang) || null],
   ];
   const policyLines = d.policy ? [d.policy.full, d.policy.partial, d.policy.none, d.policy.reschedule].filter(Boolean) : [];
-  const contactLine = `${L.questions}: ${contacts.email}, WhatsApp +${contacts.whatsapp}`;
+  const contactLine = `${L.questions}: ${L.phone}: ${contacts.phone}; ${L.email}: ${contacts.email}; WhatsApp +${contacts.whatsapp}`;
 
   const html = layout(
     `<h2>${escapeHtml(copy.title)}</h2>` +
       `<p>${escapeHtml(`${L.hello}, ${d.clientName}!`)}</p>` +
       `<p>${escapeHtml(copy.intro)}</p>` +
       rows(items) +
+      (mapUrl ? `<p><a href="${escapeHtml(mapUrl)}">${escapeHtml(L.map)}</a></p>` : '') +
       (link && copy.cta
         ? `<p style="margin:24px 0"><a href="${escapeHtml(link)}" style="background:#FF7A1A;background-image:linear-gradient(135deg,#FF8A3D,#F56618);color:#171717;padding:12px 20px;border-radius:12px;text-decoration:none;font-weight:bold">${escapeHtml(copy.cta)}</a></p>`
         : '') +
@@ -358,6 +378,7 @@ export function clientEmail(kind: ClientEmailKind, lang: Lang, d: ClientEmailInp
     copy.intro,
     '',
     textRows(items),
+    mapUrl ? `${L.map}: ${mapUrl}` : '',
     link && copy.cta ? `\n${copy.cta}: ${link}` : '',
     policyLines.length ? `\n${L.policy}:\n${policyLines.join('\n')}` : '',
     '',
@@ -375,6 +396,8 @@ export function bookingClientEmail(d: BookingEmailData, lang: Lang, policy: Poli
     time: d.time,
     serviceName: d.serviceName,
     roomName: d.roomName,
+    durationMinutes: d.durationMinutes,
+    participants: d.participants,
     total: d.total,
     policy,
     contacts,

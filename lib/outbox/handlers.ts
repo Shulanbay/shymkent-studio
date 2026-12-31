@@ -89,6 +89,8 @@ async function sendBookingEmail(
     time: d.time,
     serviceName: d.serviceName,
     roomName: d.roomName,
+    durationMinutes: d.durationMinutes,
+    participants: d.participants,
     total: b.totalAmount,
     refundAmount: b.refundAmount,
     linkUrl: extra.linkUrl,
@@ -125,7 +127,10 @@ const handlers: Record<JobType, JobHandler> = {
 
   async 'booking.client_email'(db, job, t) {
     const b = await loadBooking(db, job.entityId);
-    if (!b) return;
+    // Request and confirmed are distinct communications. If a delayed initial
+    // job runs after staff confirmed/cancelled/completed the booking, the
+    // corresponding lifecycle notification takes precedence.
+    if (!b || !['REQUESTED', 'CONTACTED', 'PENDING_PAYMENT'].includes(b.status)) return;
     return sendBookingEmail(db, t, b, 'received', { withPolicy: true });
   },
 

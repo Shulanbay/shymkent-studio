@@ -42,6 +42,27 @@ describe('booking lifecycle communications', () => {
     expect(t.emails.some((e) => e.subject.includes('подтверждено'))).toBe(true);
   });
 
+  it('welcome is sent only while the booking is pending; stale jobs never contradict confirmed or cancelled events', async () => {
+    const pending = await publicBooking({ date: futureDay(10) });
+    const confirmed = await publicBooking({ date: futureDay(11), phone: '+7 704 000 00 11', email: 'confirmed@example.test' });
+    const cancelled = await publicBooking({ date: futureDay(12), phone: '+7 704 000 00 12', email: 'cancelled@example.test' });
+    await changeBookingStatus(db, admin, { bookingId: confirmed.id, status: 'CONFIRMED' });
+    await cancelBooking(db, admin, { bookingId: cancelled.id, reason: 'отмена клиентом' }, { canOverrideRefund: false });
+    const t = new RecordingTransports();
+    await processOutbox(db, { transports: t, limit: 100 });
+    await processOutbox(db, { transports: t, limit: 100 });
+    expect(t.emails.filter((e) => e.to === 'client@example.test')).toHaveLength(1);
+    expect(t.emails.find((e) => e.to === 'client@example.test')?.text).toContain('Это ещё не подтверждение');
+    const confirmedMail = t.emails.filter((e) => e.to === 'confirmed@example.test');
+    expect(confirmedMail).toHaveLength(1);
+    expect(confirmedMail[0].text).toContain('Время закреплено за вами');
+    expect(confirmedMail[0].text).not.toContain('Это ещё не подтверждение');
+    const cancelledMail = t.emails.filter((e) => e.to === 'cancelled@example.test');
+    expect(cancelledMail).toHaveLength(1);
+    expect(cancelledMail[0].subject).toContain('отменено');
+    expect(await db.integrationJob.count({ where: { entityId: pending.id, type: 'booking.client_email', status: 'COMPLETED' } })).toBe(1);
+  });
+
   it('17. repeating the same action does not create another email', async () => {
     const b = await publicBooking();
     await changeBookingStatus(db, admin, { bookingId: b.id, status: 'CONFIRMED' });
