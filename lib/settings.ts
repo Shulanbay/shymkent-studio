@@ -8,6 +8,9 @@ import {
 } from '@/lib/policy';
 import {
   DEFAULT_CRM_OPTIONS,
+  DEFAULT_OPERATIONS_ROUTING,
+  operationsRoutingSchema,
+  type OperationsRouting,
   crmOptionsSchema,
   type CrmOptions,
   DEFAULT_INTEGRATION_SWITCHES,
@@ -72,6 +75,10 @@ export function getProductionTemplates(db: Db): Promise<ProductionTemplates> {
 
 export function getCrmOptions(db: Db): Promise<CrmOptions> {
   return readSetting(db, SETTING_KEYS.crmOptions, crmOptionsSchema, DEFAULT_CRM_OPTIONS);
+}
+
+export function getOperationsRouting(db: Db): Promise<OperationsRouting> {
+  return readSetting(db, SETTING_KEYS.operationsRouting, operationsRoutingSchema, DEFAULT_OPERATIONS_ROUTING);
 }
 
 export async function writeSetting(db: Db, key: string, value: Prisma.InputJsonValue, userId: string | null) {

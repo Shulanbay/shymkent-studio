@@ -4,6 +4,8 @@ import { deleteCatalogEntity, saveRoom, saveService, setArchived } from '@/lib/a
 import type { z as zod } from 'zod';
 import {
   crmOptionsSchema,
+  operationsRoutingSchema,
+  OPERATIONS_ROUTES,
   integrationSwitchesSchema,
   productionTemplatesSchema,
   reminderRulesSchema,
@@ -17,6 +19,7 @@ import { prisma } from '@/lib/db';
 import { cancellationPolicySchema } from '@/lib/policy';
 import { SETTINGS_CACHE_TAG } from '@/lib/public-settings';
 import { SETTING_KEYS, getCancellationPolicy, getWorkingHours, writeSetting } from '@/lib/settings';
+import { validateOperationsOwners } from '@/lib/admin/operations-routing';
 import { parseWorkingHoursForm } from '@/lib/admin/working-hours-form';
 import { CATALOG_CACHE_TAG } from '@/lib/public-catalog';
 import type { Prisma } from '@prisma/client';
@@ -157,6 +160,26 @@ export async function updateRemindersAction(_prev: ActionState, f: FormData): Pr
 
 export async function updateCrmOptionsAction(_prev: ActionState, f: FormData): Promise<ActionState> {
   return saveSettingValue('settings:manage', SETTING_KEYS.crmOptions, crmOptionsSchema, { autoLeadFromBooking: f.get('autoLeadFromBooking') === 'on' }, 'Сохранено');
+}
+
+export async function updateOperationsRoutingAction(_prev: ActionState, f: FormData): Promise<ActionState> {
+  try {
+    const actor = await assertPermission('settings:manage');
+    const value = operationsRoutingSchema.parse({
+      ...Object.fromEntries(OPERATIONS_ROUTES.map((key) => [key, field(f, key) || null])),
+      followupMinutes: intField(f, 'followupMinutes'),
+    });
+    await prisma.$transaction(async (tx) => {
+      await validateOperationsOwners(tx, value);
+      await writeSetting(tx, SETTING_KEYS.operationsRouting, value, actor.id);
+      await logActivity(tx, { userId: actor.id, entityType: 'Setting', entityId: SETTING_KEYS.operationsRouting, action: 'settings.update', metadata: { routing: value } });
+    });
+    revalidatePath('/admin/settings');
+    revalidatePath('/admin');
+    return { ok: true, message: 'Сохранено' };
+  } catch (error) {
+    return actionError(error);
+  }
 }
 
 export async function updateIntegrationSwitchesAction(_prev: ActionState, f: FormData): Promise<ActionState> {

@@ -44,7 +44,7 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
   });
   if (!lead) notFound();
   const [staff, activity] = await Promise.all([
-    prisma.user.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+    prisma.user.findMany({ where: { active: true, role: { in: ['OWNER', 'ADMIN', 'MANAGER'] } }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
     prisma.activityLog.findMany({
       where: { entityType: 'Lead', entityId: lead.id },
       orderBy: { createdAt: 'desc' },
@@ -165,10 +165,10 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
             </h2>
             <p className="font-semibold">{lead.client.name}</p>
             <p className="text-sm">{formatKzPhone(lead.client.normalizedPhone)}</p>
-            {lead.client.email && <p className="text-sm break-all">{lead.client.email}</p>}
+            {lead.client.email ? <p className="text-sm break-all">{lead.client.email}</p> : <p className="rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 p-3 mt-2">{t('ops.missingEmailHandoff')}</p>}
             <div className="flex flex-wrap gap-2 mt-3">
               <a href={`https://wa.me/${lead.client.normalizedPhone.replace('+', '')}`} target="_blank" rel="noopener noreferrer" className={linkButtonClass}>
-                WhatsApp
+                {t('ops.manualWhatsApp')}
               </a>
               {hasPermission(user.role, 'clients:view') && (
                 <Link href={`/admin/clients/${lead.client.id}`} className={linkButtonClass}>

@@ -1,3 +1,4 @@
+import { canOwnRoute, routeForTask } from '@/lib/admin/operations-routing';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
@@ -47,7 +48,7 @@ export default async function TaskPage(props: { params: Promise<{ id: string }> 
   const canOpenBooking = hasPermission(user.role, 'bookings:view');
   const checklist = parseChecklist(task.checklist);
   const [staff, activity] = await Promise.all([
-    canManage ? prisma.user.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }) : Promise.resolve([]),
+    canManage ? prisma.user.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, role: true, active: true } }) : Promise.resolve([]),
     prisma.activityLog.findMany({
       where: { entityType: 'ProductionTask', entityId: task.id },
       orderBy: { createdAt: 'desc' },
@@ -137,7 +138,7 @@ export default async function TaskPage(props: { params: Promise<{ id: string }> 
                   <Field id="assignedToId" label={t('prd.ispolnitel')}>
                     <select id="assignedToId" name="assignedToId" defaultValue={task.assignedToId ?? ''} className={inputClass}>
                       <option value="">{t('prd.neNaznachen2')}</option>
-                      {staff.map((s) => (
+                      {staff.filter((s) => canOwnRoute(s, routeForTask(task.type))).map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>

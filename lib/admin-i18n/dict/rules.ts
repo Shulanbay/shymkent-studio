@@ -155,4 +155,6 @@ export const rules = defineMessages({
   'msg.processed': { en: 'Processed: {c}, succeeded: {ok}, retry later: {r}, failed: {f}', ru: 'Обработано: {c}, успешно: {ok}, повтор позже: {r}, ошибок: {f}', kk: 'Өңделді: {c}, сәтті: {ok}, кейін қайталау: {r}, қате: {f}' },
   'msg.taskAdded': { en: 'Task added', ru: 'Задача добавлена', kk: 'Тапсырма қосылды' },
   'msg.commentAdded': { en: 'Comment added', ru: 'Комментарий добавлен', kk: 'Пікір қосылды' },
+  'rule.routingOwnerInvalid': { en: 'Choose an active employee with the required role.', ru: 'Выберите активного сотрудника с подходящей ролью.', kk: 'Талапқа сай рөлі бар белсенді қызметкерді таңдаңыз.' },
+  'rule.deliveryLinkRequired': { en: 'Add the final materials link before completing delivery.', ru: 'Добавьте ссылку на финальные материалы перед завершением передачи.', kk: 'Тапсыруды аяқтамас бұрын дайын материалдар сілтемесін қосыңыз.' },
 });

@@ -12,6 +12,7 @@ export const SETTING_KEYS = {
   integrationSwitches: 'integration_switches',
   productionTemplates: 'production_templates',
   crmOptions: 'crm_options',
+  operationsRouting: 'operations_routing',
 } as const;
 
 // ─── Working hours ────────────────────────────────────────────────────────────
@@ -205,3 +206,19 @@ export const crmOptionsSchema = z.object({
 });
 export type CrmOptions = z.infer<typeof crmOptionsSchema>;
 export const DEFAULT_CRM_OPTIONS: CrmOptions = { autoLeadFromBooking: false };
+
+// Internal routing only. Existing databases default to no assignee; an owner/admin
+// must explicitly select eligible active staff. No customer messaging is triggered.
+export const OPERATIONS_ROUTES = ['leadOwner', 'bookingOwner', 'recordingOwner', 'postOwner', 'publishingOwner'] as const;
+export type OperationsRoute = (typeof OPERATIONS_ROUTES)[number];
+const ownerId = z.string().max(40).nullable().default(null);
+export const operationsRoutingSchema = z.object({
+  leadOwner: ownerId,
+  bookingOwner: ownerId,
+  recordingOwner: ownerId,
+  postOwner: ownerId,
+  publishingOwner: ownerId,
+  followupMinutes: z.number().int().min(15).max(7 * 24 * 60).default(60),
+});
+export type OperationsRouting = z.infer<typeof operationsRoutingSchema>;
+export const DEFAULT_OPERATIONS_ROUTING: OperationsRouting = operationsRoutingSchema.parse({});
